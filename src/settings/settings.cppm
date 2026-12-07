@@ -503,6 +503,9 @@ struct SettingsIssue {
     std::uint32_t end_column = 0;
 };
 
+/// Where settings came from and how to interpret their paths.
+enum class SettingsSource : std::uint8_t { Files, CommandLine };
+
 /// Configuration for the clice LSP server, loadable from the configuration
 /// files or passed via LSP initializationOptions.
 ///
@@ -667,7 +670,13 @@ struct Settings {
     /// count or limit, a size it cannot read (each falls back to its
     /// default meanwhile, so the process-wide settings read from it stay
     /// runnable).
-    std::vector<codec::rich_error> finalize(CanonicalRef project_root);
+    /// CommandLine treats cache and database paths as literal filenames.
+    std::vector<codec::rich_error> finalize(CanonicalRef project_root,
+                                            SettingsSource source = SettingsSource::Files);
+
+    /// Whether configuration-file guidance applies to this project.
+    KANNOTATE(&source, skip = true)
+    SettingsSource source = SettingsSource::Files;
 
     /// The distinct configuration tags, in first-appearance order.
     llvm::SmallVector<llvm::StringRef> configurations() const;

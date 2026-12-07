@@ -9,9 +9,18 @@ import :project.discovery;
 import :support.json;
 import :support.logging;
 import :support.prelude;
+import :support.process;
 import :vfs.path;
 
 namespace clice::driver {
+
+inline void initialize_process() {
+    // A windowless process is background work to Windows, which throttles
+    // it onto efficiency cores unless it disables power throttling.
+    sys::set_power_throttling(false);
+    sys::ignore_sigpipe();
+    logging::handle_crashes();
+}
 
 /// The subcommands of `clice`, each run for the process's exit code. A
 /// subcommand's file adds it (cli::add_command) from the initializer of an

@@ -140,8 +140,12 @@ void load_members(Project& project,
 }
 
 /// What a run that cannot write its cache directory is told to do.
-constexpr std::string_view writable_cache_dir =
-    "give clice write access to it, or set `cache_dir` in clice.toml to a directory it can write";
+std::string_view writable_cache_dir(const Settings& settings) {
+    if(settings.source == SettingsSource::CommandLine) {
+        return "make the cache directory writable";
+    }
+    return "give clice write access to it, or set `cache_dir` in clice.toml to a directory it can write";
+}
 
 /// Why the index cache at `where` cannot be read, as `result` says; empty
 /// for one that loaded.
@@ -172,6 +176,11 @@ std::string open_writer(Project& project, index::WriterLock lock) {
     CanonicalRef root = project.root;
     auto shown = project.file_table.display(root);
     if(owned_elsewhere(cache_dir, root)) {
+        if(project.settings.source == SettingsSource::CommandLine) {
+            return std::format("Cache directory {} serves the project at {}",
+                               std::string_view(cache_dir),
+                               cache_dir_owner(cache_dir));
+        }
         return std::format(
             "Cache directory {} serves the project at {}; set `cache_dir` in the clice.toml of "
             "{} to a directory of its own",
@@ -226,11 +235,14 @@ bool open_precompiled_store(Project& project, bool read_only, Project::Opened& o
         if(read_only) {
             return true;
         }
-        opened.unwritable = std::format(
-            "Cannot use {} for PCHs and PCMs: {}; give clice write access to it, or "
-            "set `precompiled_dir` in clice.toml to a directory it can write",
-            settings.precompiled_dir,
-            store.error().message());
+        opened.unwritable = std::format("Cannot use {} for PCHs and PCMs: {}",
+                                        settings.precompiled_dir,
+                                        store.error().message());
+        if(settings.source == SettingsSource::Files) {
+            opened.unwritable +=
+                "; give clice write access to it, or set `precompiled_dir` "
+                "in clice.toml to a directory it can write";
+        }
         return false;
     }
     store->register_namespace({.name = "pch",
@@ -276,7 +288,7 @@ void open_store(Project& project, const Project::OpenOptions& options, Project::
         if(read_only) {
             opened.unreadable = std::move(why);
         } else {
-            opened.unwritable = std::format("{}; {}", why, writable_cache_dir);
+            opened.unwritable = std::format("{}; {}", why, writable_cache_dir(project.settings));
         }
         return;
     }
@@ -331,7 +343,7 @@ void open_store(Project& project, const Project::OpenOptions& options, Project::
         } else {
             opened.unwritable = std::format("Cannot open the index writer lock under {}; {}",
                                             std::string_view(cache_dir),
-                                            writable_cache_dir);
+                                            writable_cache_dir(project.settings));
         }
         return;
     }
@@ -360,8 +372,11 @@ void load_saved_state(Project& project, bool reconcile, bool reads, Project::Ope
         }
         opened.unwritable = std::format(
             "The index database in {} cannot be used (the log above says why); delete its "
-            "`index` directory, or set `cache_dir` in clice.toml to another directory",
+            "`index` directory",
             std::string_view(cache_dir));
+        if(project.settings.source == SettingsSource::Files) {
+            opened.unwritable += ", or set `cache_dir` in clice.toml to another directory";
+        }
         return;
     }
     // A unit deleted while no server ran keeps its index until a look finds

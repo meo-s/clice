@@ -61,4 +61,19 @@ int run_worker(Worker& worker) {
 
 }  // namespace
 
+/// Runs one worker with borrowed UTF-8 arguments after the private worker token.
+/// Returns the worker status or 2 if its arguments are invalid.
+extern "C" int wiz_clice_worker(int argc, const char* const* argv) {
+    initialize_process();
+    auto options = cli::parse<Worker>(std::span(argv, static_cast<std::size_t>(argc)));
+    if(auto error = options.error()) {
+        cli::report(*error);
+        return 2;
+    }
+    if(options.help()) {
+        return 2;
+    }
+    return run_worker(*options);
+}
+
 }  // namespace clice::driver

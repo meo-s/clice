@@ -1,7 +1,6 @@
 module clice;
 
 import :driver.driver;
-import :support.logging;
 import :support.version;
 
 namespace clice::driver {
@@ -35,12 +34,7 @@ extern "C" [[gnu::used, gnu::visibility("default")]] const char* __asan_default_
 #endif
 
 extern "C++" int main(int argc, const char** argv) {
-    // A process without a window is background work to Windows: it is
-    // throttled (EcoQoS) onto the efficiency cores of a hybrid CPU, which
-    // made every request about twice as slow as on Linux.
-    clice::sys::set_power_throttling(false);
-    clice::sys::ignore_sigpipe();
-    clice::logging::handle_crashes();
+    clice::driver::initialize_process();
 
     // The CRT's argv is in the ANSI code page, which holds few characters
     // past ASCII: the arguments are read from the UTF-16 command line. Linux

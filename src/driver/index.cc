@@ -18,6 +18,7 @@ import :index.shard.layout;
 import :project.background;
 import :project.project;
 import :server.control;
+import :settings.settings;
 import :support.logging;
 import :support.process;
 import :support.signal;
@@ -244,8 +245,12 @@ async::task<> index_batch(BatchRun& run, const BatchOptions& options, BatchResul
              result.failed.size() + result.too_big.size());
 }
 
-int run_indexing(const ProjectOptions& where, std::uint32_t workers, bool json) {
-    auto read = read_project(where);
+enum class IndexFrontend : std::uint8_t { Clice, Wiz };
+
+int run_indexing(std::expected<std::pair<Spelling, LoadedSettings>, ProjectError> read,
+                 std::uint32_t workers,
+                 bool json,
+                 IndexFrontend frontend) {
     if(!read) {
         return print_error(read.error());
     }
@@ -265,9 +270,12 @@ int run_indexing(const ProjectOptions& where, std::uint32_t workers, bool json) 
                         chrono::duration<double>(chrono::steady_clock::now() - started).count(),
                         progress.slow_units());
     };
+    auto execution = frontend == IndexFrontend::Wiz ? IndexExecution::LocalBatch
+                                                    : IndexExecution::UseRunningServer;
     auto indexed =
         index_project({.root = std::move(root), .loaded = std::move(loaded), .workers = workers},
-                      report_progress);
+                      report_progress,
+                      execution);
     if(!indexed) {
         LOG_ERROR("{}", indexed.error().message);
         return 2;
@@ -297,16 +305,18 @@ int run_indexing(const ProjectOptions& where, std::uint32_t workers, bool json) 
         print_json(result);
         return result.exit_code;
     }
+    auto command = frontend == IndexFrontend::Wiz ? "wiz cxx index" : "clice index";
     // What a save refused, when one did.
     auto refused = result.save_error ? std::format(": {}", *result.save_error) : std::string();
     if(result.interrupted) {
         if(result.unsaved) {
             driver::println(
                 "Indexing interrupted; part of the progress could not be persisted{}. "
-                "Rerun `clice index` to resume.",
-                refused);
+                "Rerun `{}` to resume.",
+                refused,
+                command);
         } else {
-            driver::println("Indexing interrupted; progress saved. Rerun `clice index` to resume.");
+            driver::println("Indexing interrupted; progress saved. Rerun `{}` to resume.", command);
         }
         return result.exit_code;
     }
@@ -315,16 +325,18 @@ int run_indexing(const ProjectOptions& where, std::uint32_t workers, bool json) 
             LOG_ERROR("{}", *result.error);
         }
         if(!result.session_dir.empty()) {
-            driver::println("Session log: {}", result.session_dir);
+            auto* stream = frontend == IndexFrontend::Wiz ? stderr : stdout;
+            driver::println(stream, "Session log: {}", result.session_dir);
         }
         return result.exit_code;
     }
     if(result.damaged) {
         driver::println(
             "Indexed {} in {:.1f}s, but the index database is damaged: it is discarded, "
-            "and the next `clice index` rebuilds the index.",
+            "and the next `{}` rebuilds the index.",
             counted(result.indexed_tus, "translation unit", "translation units"),
-            result.seconds);
+            result.seconds,
+            command);
     } else {
         driver::println("Indexed {} in {:.1f}s: {} ({}), {}.",
                         counted(result.indexed_tus, "translation unit", "translation units"),
@@ -1096,12 +1108,46 @@ int run(Unit& unit) {
 }
 
 int run(Index& index) {
-    return run_indexing(index.where, index.jobs.jobs, index.report.json);
+    return run_indexing(read_project(index.where),
+                        index.jobs.jobs,
+                        index.report.json,
+                        IndexFrontend::Clice);
 }
 
 [[maybe_unused]] const bool added = cli::add_command<Subcommands>(dispatch<Index>);
 
 }  // namespace
+
+/// Runs the CLI indexer. The caller owns the UTF-8 strings for this call.
+/// Returns the CLI status, including 2 for startup failure and 130 on interruption.
+extern "C" int wiz_clice_index(const char* base_dir,
+                               const char* compdb,
+                               const char* cache_dir,
+                               std::uint32_t jobs) {
+    initialize_process();
+    logging::stderr_logger("wiz");
+
+    auto root = Spelling::absolute(base_dir);
+    if(!fs::is_directory(root)) {
+        return print_error(ProjectError{.message = std::format("{}: not a directory", root)});
+    }
+    CanonicalPath canonical(root);
+    logging::set_project_roots({canonical.str()});
+    LoadedSettings loaded;
+    loaded.settings.cache_dir = cache_dir;
+    loaded.settings.rules.emplace_back().compile_commands.push_back(compdb);
+    auto problems = loaded.settings.finalize(canonical, SettingsSource::CommandLine);
+    if(!problems.empty()) {
+        auto errors =
+            views::transform(problems, [](const auto& problem) { return problem.to_string(); });
+        return print_error(ProjectError{.message = llvm::join(errors, "\n")});
+    }
+
+    return run_indexing(std::pair{std::move(root), std::move(loaded)},
+                        jobs,
+                        false,
+                        IndexFrontend::Wiz);
+}
 
 BatchResult run_batch_index(const BatchOptions& options) {
     async::event_loop loop;

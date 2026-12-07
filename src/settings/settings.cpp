@@ -190,7 +190,9 @@ static std::optional<std::uint64_t> parse_size(llvm::StringRef text) {
     return number << shift;
 }
 
-std::vector<codec::rich_error> Settings::finalize(CanonicalRef project_root) {
+std::vector<codec::rich_error> Settings::finalize(CanonicalRef project_root,
+                                                  SettingsSource input_source) {
+    source = input_source;
     std::vector<codec::rich_error> problems;
     auto problem = [&](std::string message, std::vector<codec::rich_error::path_segment> path) {
         auto& error = problems.emplace_back(std::move(message));
@@ -270,6 +272,13 @@ std::vector<codec::rich_error> Settings::finalize(CanonicalRef project_root) {
     compile_globs("angled_includes", code_completion.angled_includes, include_delimiters.angled);
 
     CanonicalRef root = project_root;
+    auto resolve_setting_path =
+        [&](llvm::StringRef value) -> std::expected<std::string, std::string> {
+        if(source == SettingsSource::CommandLine) {
+            return value.str();
+        }
+        return substitute(value, root);
+    };
 
     if(cache_dir.empty() && !root.empty()) {
         cache_dir = path::join(root, ".clice");
@@ -278,7 +287,7 @@ std::vector<codec::rich_error> Settings::finalize(CanonicalRef project_root) {
     // The file table's name for a directory is the one kept, whatever the
     // user wrote.
     auto resolve_dir = [&](llvm::StringRef name, std::string& dir) {
-        auto substituted = substitute(dir, root);
+        auto substituted = resolve_setting_path(dir);
         if(!substituted) {
             problem(std::move(substituted.error()), {name.str()});
             dir.clear();
@@ -350,7 +359,7 @@ std::vector<codec::rich_error> Settings::finalize(CanonicalRef project_root) {
         compiled.unmatchable = compiled.patterns.empty() && !rule.patterns.empty();
         compiled.configuration = rule.configuration;
         for(auto [element, database]: views::enumerate(rule.compile_commands)) {
-            auto substituted = substitute(database, root);
+            auto substituted = resolve_setting_path(database);
             if(!substituted) {
                 problem(std::move(substituted.error()),
                         at_element("compile_commands", static_cast<std::size_t>(element)));
