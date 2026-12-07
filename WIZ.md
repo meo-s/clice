@@ -5,15 +5,10 @@ Wiz uses this fork to index MSVC projects.
 
 ## Build from the Wiz workspace
 
-Run `mise run build:clice` from Wiz. It uses the local xclang Bazel module and
-the archives under `vendor/xclang/work/`.
-
-| Environment variable | Default directory under `vendor/xclang/work/` |
-| --- | --- |
-| `XCLANG_ROOT` | `local-toolchain` |
-| `XCLANG_LIBCLANG_ROOT` | `local-msvc-libclang` |
-
-Set either variable to an absolute path to use a different local build.
+Run `mise run build:clice` from Wiz. The task builds the patched xclang
+toolchain and libclang from `vendor/xclang` and passes the matching pair to
+Bazel. On Windows, CMake uses a system C++ compiler to bootstrap Clang.
+Wiz reuses the local build while its inputs match.
 
 ## MSVC source analysis
 
