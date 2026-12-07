@@ -477,6 +477,8 @@ struct ServerIndexed {
     control::IndexResult result;
 };
 
+enum class IndexExecution : std::uint8_t { UseRunningServer, LocalBatch };
+
 /// Bring the index of `project` up to date with the disk: through the
 /// serving writer when a server holds the lock, else by a batch run of this
 /// process, `on_progress` reporting it. Either runs a pass over the build
@@ -486,7 +488,12 @@ struct ServerIndexed {
 /// keeping the lock fails (BatchResult::exit_code).
 inline std::expected<std::variant<ServerIndexed, BatchResult>, control::AskError>
     index_project(BatchProject project,
-                  llvm::function_ref<void(const BatchProgress&)> on_progress) {
+                  llvm::function_ref<void(const BatchProgress&)> on_progress,
+                  IndexExecution execution = IndexExecution::UseRunningServer) {
+    if(execution == IndexExecution::LocalBatch) {
+        return run_batch_index({.project = std::move(project), .on_progress = on_progress});
+    }
+
     auto& cache_dir = project.loaded.settings.cache_dir;
     auto writer = index::check_writer(cache_dir);
     switch(writer.state) {

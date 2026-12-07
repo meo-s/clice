@@ -3,7 +3,20 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@xclang//bazel:resource_dir.bzl", "xclang_resource_dir")
 load("//bazel:defs.bzl", "CLICE_COPTS", "COPTS", "LINKOPTS", "release_packages")
 
+load("//bazel:wiz_embed.bzl", "wiz_embed")
+
 xclang_resource_dir(name = "resource_dir")
+
+wiz_embed(
+    name = "wiz_index_link",
+    deps = [":driver", "//bazel:llvm"],
+    resources = [":resource_dir"],
+    linkopts = LINKOPTS,
+    rust_target = select({
+        "//bazel:x86_64-w64-mingw32": "x86_64-pc-windows-gnullvm",
+        "//bazel:aarch64-w64-mingw32": "aarch64-pc-windows-gnullvm",
+    }),
+)
 
 # The builtin headers of the resource directory, each as BUILTIN_HEADER(name,
 # kind) by its path below include/, sorted: Internal for one that says it
