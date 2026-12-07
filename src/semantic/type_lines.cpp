@@ -1,6 +1,7 @@
 module clice;
 
 import :semantic.type_lines;
+import :semantic.types;
 
 namespace clice::display {
 
@@ -25,7 +26,7 @@ struct Shape {
     Kind kind = Kind::Named;
 
     /// Named: the type as C++ prints it. Template: the template's name.
-    /// Pointer: its qualifiers, ` const`. Reference: `&` or `&&`. Array: its
+    /// Pointer: its operator and qualifiers, `* const` or `^`. Reference: `&` or `&&`. Array: its
     /// bound, `[4]`. Function: its qualifiers and exception specification,
     /// `const& noexcept`. Member: the class.
     std::string text;
@@ -114,11 +115,13 @@ public:
                 return build(context.getQualifiedType(deduced, qualifiers));
             }
             case clang::Type::Pointer: {
-                Shape shape{.kind = Kind::Pointer};
+                auto* pointer = llvm::cast<clang::PointerType>(node);
+                Shape shape{.kind = Kind::Pointer,
+                            .text = types::is_managed_handle(*pointer) ? "^" : "*"};
                 if(!qualifiers.empty()) {
-                    shape.text = " " + qualifiers.getAsString(policy);
+                    shape.text += " " + qualifiers.getAsString(policy);
                 }
-                shape.parts.push_back(build(node->getPointeeType()));
+                shape.parts.push_back(build(pointer->getPointeeType()));
                 return shape;
             }
             case clang::Type::LValueReference:
@@ -446,7 +449,7 @@ auto render(const Shape& shape, const Names& names) -> std::string {
             }
             return text + ">" + shape.after;
         }
-        case Kind::Pointer: return operand(shape.parts[0], names) + "*" + shape.text;
+        case Kind::Pointer:
         case Kind::Reference:
         case Kind::Array: return operand(shape.parts[0], names) + shape.text;
         case Kind::Member: {

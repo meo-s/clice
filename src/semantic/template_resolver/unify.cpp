@@ -1,6 +1,7 @@
 module clice;
 
 import :semantic.template_resolver.deduction;
+import :semantic.types;
 
 namespace clice::types {
 
@@ -366,8 +367,12 @@ bool types_may_match(clang::ASTContext& context, clang::QualType lhs, clang::Qua
         return opaque(lhs) || opaque(rhs);
     }
     switch(lhs->getTypeClass()) {
-        case clang::Type::Pointer:
-            return types_may_match(context, lhs->getPointeeType(), rhs->getPointeeType());
+        case clang::Type::Pointer: {
+            auto* left = llvm::cast<clang::PointerType>(lhs);
+            auto* right = llvm::cast<clang::PointerType>(rhs);
+            return is_managed_handle(*left) == is_managed_handle(*right) &&
+                   types_may_match(context, left->getPointeeType(), right->getPointeeType());
+        }
         case clang::Type::LValueReference:
         case clang::Type::RValueReference:
             return types_may_match(context,
@@ -688,9 +693,11 @@ bool Unifier::unify(clang::QualType pattern, clang::QualType argument) {
 
     switch(pattern->getTypeClass()) {
         case clang::Type::Pointer: {
-            auto AP = llvm::dyn_cast<clang::PointerType>(argument);
-            return AP && unify(llvm::cast<clang::PointerType>(pattern)->getPointeeType(),
-                               AP->getPointeeType());
+            auto* pattern_pointer = llvm::cast<clang::PointerType>(pattern);
+            auto* argument_pointer = llvm::dyn_cast<clang::PointerType>(argument);
+            return argument_pointer &&
+                   is_managed_handle(*pattern_pointer) == is_managed_handle(*argument_pointer) &&
+                   unify(pattern_pointer->getPointeeType(), argument_pointer->getPointeeType());
         }
 
         case clang::Type::LValueReference:

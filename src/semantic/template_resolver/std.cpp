@@ -1,6 +1,7 @@
 module clice;
 
 import :semantic.template_resolver.instantiator;
+import :semantic.types;
 import :support.logging;
 
 namespace clice::types {
@@ -268,6 +269,10 @@ std::optional<clang::QualType> PseudoInstantiator::std_type(const clang::Depende
         case Rule::RemoveCVRef: return referred.isNull() ? unknown : without(referred, cv);
         case Rule::RemovePointer: {
             if(auto* pointer = type->getAs<clang::PointerType>()) {
+                // The library may use a builtin or specialize on `T*`. They differ for `T^`.
+                if(is_managed_handle(*pointer)) {
+                    return std::nullopt;
+                }
                 return pointer->getPointeeType();
             }
             return opaque(type) ? unknown : type;

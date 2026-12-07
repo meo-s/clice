@@ -1,5 +1,7 @@
 module clice;
 
+import :semantic.display;
+import :semantic.identity;
 import :semantic.template_resolver;
 import :semantic.semantics;
 import :unittests.utils.tester;
@@ -487,6 +489,114 @@ ZEST_CASE(InjectedClassKeepsParameters) {
     auto* parameter = argument->getAs<clang::TemplateTypeParmType>();
     ZASSERT(parameter);
     ZEXPECT(parameter->getDecl() != nullptr);
+}
+
+ZEST_CASE(PointerKindThroughTemplates) {
+    constexpr bool has_managed_handles = []<typename Pointer> {
+        return requires(const Pointer& pointer) { pointer.isManagedHandle(); };
+    }.operator()<clang::PointerType>();
+
+    add_focus("main.cpp", R"code(
+        template<class T> struct NativeOnly { using type = int; };
+        template<class T> struct NativeOnly<T*> { using type = char; };
+
+        using NativePointer = int*;
+
+        #ifdef TEST_HANDLES
+        ref class Widget {};
+
+        template<class T> struct HandleOnly { using type = long; };
+        template<class T> struct HandleOnly<T^> { using type = bool; };
+
+        template<class T> struct HandleOf { using type = T^; };
+
+        namespace std {
+            using __Hidden = Widget;
+            template<class T> struct remove_pointer { using type = T; };
+            template<class T> struct remove_pointer<T*> { using type = T; };
+        }
+        std::__Hidden^ displayed;
+
+        using ManagedPointer = int^;
+        using Pointee = int;
+        using ManagedAlias = Pointee^;
+        #endif
+
+        template<class T> struct Check {
+            using native_argument = typename NativeOnly<T*>::type;
+            #ifdef TEST_HANDLES
+            using expected_pointee = T;
+            using expected = T^;
+            using substituted = typename HandleOf<T>::type;
+            using handle_argument = typename NativeOnly<T^>::type;
+            using native_in_handle = typename HandleOnly<T*>::type;
+            using handle_in_handle = typename HandleOnly<T^>::type;
+            using library_remove = typename std::remove_pointer<T^>::type;
+            using builtin_remove = __remove_pointer(T^);
+
+            static T^ get_handle();
+            void deduce_handle() {
+                auto deduced_handle = get_handle();
+                auto* mismatched_pointer = get_handle();
+            }
+            #endif
+        };
+    )code");
+    if constexpr(has_managed_handles) {
+        triple = "x86_64-pc-windows-msvc";
+    }
+    prepare();
+    if constexpr(has_managed_handles) {
+        params.input.arguments.insert(params.input.arguments.end() - 1,
+                                      {"-fmodule-feature", "ms_cxx_cx", "-DTEST_HANDLES"});
+    }
+    ZASSERT(try_compile());
+    ZASSERT(unit->diagnostics().empty());
+
+    auto& context = unit->context();
+    auto& resolver = unit->get<types::TemplateResolver>();
+    Nodes nodes(context);
+    auto alias_type = [&](llvm::StringRef name) {
+        auto* alias = nodes.named<clang::TypeAliasDecl>(name);
+        ZASSERT(alias);
+        return alias->getUnderlyingType();
+    };
+    auto resolves_to = [&](llvm::StringRef alias, clang::QualType expected) {
+        auto resolved = resolver.resolve(alias_type(alias));
+        ZASSERT(!resolved.isNull());
+        ZEXPECT(context.hasSameType(resolved, expected));
+    };
+    resolves_to("native_argument", context.CharTy);
+    if constexpr(has_managed_handles) {
+        resolves_to("substituted", alias_type("expected"));
+        resolves_to("handle_argument", context.IntTy);
+        resolves_to("native_in_handle", context.LongTy);
+        resolves_to("handle_in_handle", context.BoolTy);
+        resolves_to("library_remove", alias_type("expected"));
+        resolves_to("builtin_remove", alias_type("expected_pointee"));
+
+        auto* variable = nodes.named<clang::VarDecl>("deduced_handle");
+        ZASSERT(variable);
+        auto deduced = resolver.deduce(variable);
+        ZASSERT(!deduced.isNull());
+        ZEXPECT(context.hasSameType(deduced, alias_type("expected")));
+        auto* mismatch = nodes.named<clang::VarDecl>("mismatched_pointer");
+        ZASSERT(mismatch);
+        ZEXPECT(resolver.deduce(mismatch).isNull());
+
+        display::ReadableTypes readable(context, {});
+        auto type = declared("displayed")->getType();
+        auto shown = display::type(context, type, {.readable = &readable});
+        ZEXPECT(shown.text == "Widget ^");
+        auto wrapped = display::type(context, type, {.readable = &readable, .width = 60});
+        ZEXPECT(wrapped.text == "Widget^");
+
+        auto& entities = unit->get<EntityTable>();
+        auto native = entities.type_hash(alias_type("NativePointer"));
+        auto managed = entities.type_hash(alias_type("ManagedPointer"));
+        ZEXPECT(native != managed);
+        ZEXPECT(managed == entities.type_hash(alias_type("ManagedAlias")));
+    }
 }
 
 ZEST_CASE(ExpansionOfCallerPack) {

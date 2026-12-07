@@ -13,6 +13,20 @@ namespace clice::types {
 
 namespace {
 
+bool managed_handle(const auto& pointer) {
+    if constexpr(requires { pointer.isManagedHandle(); }) {
+        return pointer.isManagedHandle();
+    }
+    return false;
+}
+
+clang::QualType make_pointer(const auto& context, clang::QualType pointee, bool managed) {
+    if constexpr(requires { context.getPointerType(pointee, managed); }) {
+        return context.getPointerType(pointee, managed);
+    }
+    return context.getPointerType(pointee);
+}
+
 template <typename Ty>
     requires requires(Ty* T) { T->getDecl(); }
 const clang::NamedDecl* decl_of_impl(const Ty* T) {
@@ -24,6 +38,16 @@ const clang::NamedDecl* decl_of_impl(const void* T) {
 }
 
 }  // namespace
+
+auto is_managed_handle(const clang::PointerType& pointer) -> bool {
+    return managed_handle(pointer);
+}
+
+auto replace_pointee(const clang::ASTContext& context,
+                     const clang::PointerType& pointer,
+                     clang::QualType pointee) -> clang::QualType {
+    return make_pointer(context, pointee, is_managed_handle(pointer));
+}
 
 auto decls_of(clang::QualType type, TemplateResolver* resolver)
     -> llvm::SmallVector<const clang::NamedDecl*, 1> {
@@ -532,8 +556,14 @@ bool never_converts(clang::ASTContext& context, const Value& from, clang::QualTy
     if(kind != Kind::Pointer) {
         return kind != Kind::Other;
     }
-    auto target = to->getPointeeType();
-    auto pointee = type->getPointeeType();
+    auto* source_pointer = type->castAs<clang::PointerType>();
+    auto* target_pointer = to->castAs<clang::PointerType>();
+    if(is_managed_handle(*source_pointer) != is_managed_handle(*target_pointer)) {
+        return true;
+    }
+
+    auto target = target_pointer->getPointeeType();
+    auto pointee = source_pointer->getPointeeType();
     if(!decided_pointee(target) || !decided_pointee(pointee)) {
         return false;
     }

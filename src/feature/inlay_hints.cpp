@@ -97,7 +97,7 @@ public:
         }
         if(const auto* pointer = llvm::dyn_cast<clang::PointerType>(bare)) {
             return context.getQualifiedType(
-                context.getPointerType(as_written(pointer->getPointeeType())),
+                types::replace_pointee(context, *pointer, as_written(pointer->getPointeeType())),
                 qualifiers);
         }
         if(const auto* reference = llvm::dyn_cast<clang::LValueReferenceType>(bare)) {

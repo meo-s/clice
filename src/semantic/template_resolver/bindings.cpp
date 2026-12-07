@@ -4,6 +4,7 @@ import :semantic.decls;
 import :semantic.template_resolver;
 import :semantic.template_resolver.deduction;
 import :semantic.template_resolver.instantiator;
+import :semantic.types;
 import :support.logging;
 
 namespace clice::types {
@@ -454,11 +455,12 @@ llvm::SmallVector<clang::TemplateArgument, 4>
         }
         auto decayed = context.getAdjustedParameterType(type).getUnqualifiedType();
         /// A pointer converts to one to a more qualified type.
-        if(auto* pointer = parameter.getCanonicalType()->getAs<clang::PointerType>();
-           pointer && decayed->isPointerType()) {
-            return context.getPointerType(
-                context.getQualifiedType(decayed->getPointeeType(),
-                                         pointer->getPointeeType().getQualifiers()));
+        auto* target = parameter.getCanonicalType()->getAs<clang::PointerType>();
+        auto* source = decayed->getAs<clang::PointerType>();
+        if(target && source && is_managed_handle(*target) == is_managed_handle(*source)) {
+            auto pointee = context.getQualifiedType(source->getPointeeType(),
+                                                    target->getPointeeType().getQualifiers());
+            return replace_pointee(context, *source, pointee);
         }
         return decayed;
     };

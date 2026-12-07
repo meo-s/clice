@@ -3,6 +3,7 @@ module clice;
 import :semantic.decls;
 import :semantic.template_resolver.deduction;
 import :semantic.template_resolver.instantiator;
+import :semantic.types;
 
 namespace clice::types {
 
@@ -542,12 +543,12 @@ clang::QualType PseudoInstantiator::replace_auto(clang::QualType declared,
     clang::QualType result;
     if(auto* PT = llvm::dyn_cast<clang::PointerType>(T)) {
         auto* pointer = argument->getAs<clang::PointerType>();
-        if(!pointer) {
+        if(!pointer || is_managed_handle(*PT) != is_managed_handle(*pointer)) {
             return clang::QualType();
         }
         result = replace_auto(PT->getPointeeType(), pointer->getPointeeType());
         if(!result.isNull()) {
-            result = context.getQualifiedType(context.getPointerType(result), quals);
+            result = context.getQualifiedType(replace_pointee(context, *PT, result), quals);
         }
     } else if(auto* LRT = llvm::dyn_cast<clang::LValueReferenceType>(T)) {
         result = replace_auto(LRT->getPointeeType(), argument);

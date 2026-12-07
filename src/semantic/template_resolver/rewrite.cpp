@@ -2,6 +2,7 @@ module clice;
 
 import :semantic.template_resolver.deduction;
 import :semantic.template_resolver.instantiator;
+import :semantic.types;
 import :support.logging;
 
 namespace clice::types {
@@ -184,14 +185,15 @@ clang::QualType PseudoInstantiator::rewrite_type(clang::QualType type, Policy po
         }
 
         case clang::Type::Pointer: {
-            auto pointee = rewrite(llvm::cast<clang::PointerType>(T)->getPointeeType(), policy);
+            auto* pointer = llvm::cast<clang::PointerType>(T);
+            auto pointee = rewrite(pointer->getPointeeType(), policy);
             /// A substituted reference pointee makes the pointer
             /// ill-formed (`P<X&>::type` with `type = T*`); degrade
             /// rather than fabricate a malformed node.
             if(pointee->isReferenceType()) {
                 break;
             }
-            result = context.getPointerType(pointee);
+            result = replace_pointee(context, *pointer, pointee);
             break;
         }
 

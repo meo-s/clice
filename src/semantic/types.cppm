@@ -8,6 +8,14 @@ import :support.prelude;
 /// Declaration navigation lives in decls.h, rendering in display.h.
 namespace clice::types {
 
+/// Whether the pointer was formed with C++/CX or C++/CLI `^`.
+auto is_managed_handle(const clang::PointerType& pointer) -> bool;
+
+/// Replace the pointee of a native pointer or a managed handle, keeping its kind.
+auto replace_pointee(const clang::ASTContext& context,
+                     const clang::PointerType& pointer,
+                     clang::QualType pointee) -> clang::QualType;
+
 /// The declarations a (possibly dependent) type refers to.
 ///
 /// Concrete types extract their underlying declaration structurally — at

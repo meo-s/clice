@@ -2837,6 +2837,14 @@ auto definition(const clang::Decl* decl, const Options& options) -> Definition {
                 }
             }
         }
+    } else if(const auto* property = llvm::dyn_cast<clang::MSPropertyDecl>(templated);
+              property && property->isImplicit()) {
+        bool event = ranges::any_of(property->specific_attrs<clang::AnnotateAttr>(),
+                                    [](const auto* attr) {
+                                        return attr->getAnnotation() == "ms_event";
+                                    });
+        os << (event ? "event " : "property ")
+           << printer.declarator_type(property->getType(), property->getName(), written);
     } else if(llvm::isa<clang::VarDecl, clang::FieldDecl, clang::TypedefNameDecl>(templated)) {
         os << printer.declaration(*templated);
     } else if(tag) {
@@ -3682,7 +3690,8 @@ auto ReadableTypes::readable(clang::QualType type,
         return shown;
     }
     if(const auto* pointer = llvm::dyn_cast<clang::PointerType>(T)) {
-        return qualified(context.getPointerType(same(pointer->getPointeeType())));
+        return qualified(
+            types::replace_pointee(context, *pointer, same(pointer->getPointeeType())));
     }
     if(const auto* reference = llvm::dyn_cast<clang::LValueReferenceType>(T)) {
         return qualified(context.getLValueReferenceType(same(reference->getPointeeType())));

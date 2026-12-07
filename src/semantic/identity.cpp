@@ -5,6 +5,7 @@ import :semantic.decls;
 import :semantic.expr_hash;
 import :semantic.hasher;
 import :semantic.identity;
+import :semantic.types;
 import :vfs.path;
 
 namespace clice {
@@ -70,6 +71,7 @@ enum class Tag : std::uint8_t {
     Value,
     UnresolvedMacro,
     CommandLine,
+    ManagedHandle,
 };
 
 bool has_c_linkage(const clang::Decl* decl) {
@@ -420,7 +422,11 @@ std::uint64_t EntityTable::type_hash(clang::QualType type) {
         }
 
         case Type::Pointer: {
-            add_type(hasher, cast<PointerType>(T)->getPointeeType());
+            auto* pointer = cast<PointerType>(T);
+            if(types::is_managed_handle(*pointer)) {
+                hasher.add(Tag::ManagedHandle);
+            }
+            add_type(hasher, pointer->getPointeeType());
             break;
         }
 

@@ -354,9 +354,15 @@ void PseudoInstantiator::prefer_exact(llvm::SmallVectorImpl<const clang::NamedDe
             return Conversion{};
         }
         auto decayed = context.getAdjustedParameterType(type);
-        if(target->isPointerType() && decayed->isPointerType() &&
-           context.hasSameUnqualifiedType(target->getPointeeType(), decayed->getPointeeType())) {
-            return qualified(target->getPointeeType(), decayed->getPointeeType(), false);
+        auto* target_pointer = target->getAs<clang::PointerType>();
+        auto* source_pointer = decayed->getAs<clang::PointerType>();
+        if(target_pointer && source_pointer &&
+           is_managed_handle(*target_pointer) == is_managed_handle(*source_pointer) &&
+           context.hasSameUnqualifiedType(target_pointer->getPointeeType(),
+                                          source_pointer->getPointeeType())) {
+            return qualified(target_pointer->getPointeeType(),
+                             source_pointer->getPointeeType(),
+                             false);
         }
         return context.hasSameUnqualifiedType(target, decayed) ? std::optional(Conversion{})
                                                                : std::nullopt;

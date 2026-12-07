@@ -1312,19 +1312,18 @@ auto predefined_hover(const clang::PredefinedExpr& expr,
 auto this_hover(const clang::CXXThisExpr& expr,
                 clang::ASTContext& context,
                 const display::Options& options) -> HoverInfo {
-    auto pointee = expr.getType()->getPointeeType();
+    auto* pointer = expr.getType()->castAs<clang::PointerType>();
+    auto pointee = pointer->getPointeeType();
     /// The class as written: inside a partial specialization, `this` points
     /// to an injected class name whose arguments print as
     /// `type-parameter-0-0`.
     auto written = types::declared_type(pointee->getAsTagDecl());
+    written = context.getQualifiedType(written, pointee.getQualifiers());
+
     HoverInfo info;
     info.name = "this";
     info.definition =
-        shown_type(context,
-                   context.getPointerType(
-                       clang::QualType(written.getTypePtr(), pointee.getCVRQualifiers())),
-                   options)
-            .text;
+        shown_type(context, types::replace_pointee(context, *pointer, written), options).text;
     return info;
 }
 
