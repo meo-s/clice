@@ -11,6 +11,7 @@ const REFRESH = "workspace/diagnostic/refresh";
 // the report the client pulled went stale, and it is asked to pull again.
 test(async (t) => {
     const s = await t.start({ capabilities: PULL });
+    await s.indexed();
     expect(await s.errors("int_host.cpp")).toEqual([]);
     await s.diagnostics("bad_host.cpp");
     s.open("shared.h");
