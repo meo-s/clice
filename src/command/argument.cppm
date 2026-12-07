@@ -27,6 +27,7 @@ enum ID : unsigned {
     OPT_##ID,
 #include "clang/Options/Options.inc"
 #undef OPTION
+    OPT__SLASH_Ft,
 };
 
 enum DriverClass : unsigned {

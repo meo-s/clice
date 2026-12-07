@@ -178,6 +178,16 @@ llvm::StringRef TUIndex::path(std::uint32_t id) const {
     return llvm::StringRef(view_of(data).paths[id]);
 }
 
+void TUIndex::for_each_type_library(
+    llvm::function_ref<void(llvm::StringRef, std::uint64_t)> visit) const {
+    if(!loaded()) {
+        return;
+    }
+    for(auto& input: view_of(data).type_libraries) {
+        visit(llvm::StringRef(input.path), input.hash);
+    }
+}
+
 std::uint32_t TUIndex::absent_count() const {
     return loaded() ? static_cast<std::uint32_t>(view_of(data).absent.size()) : 0;
 }

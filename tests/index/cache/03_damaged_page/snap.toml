@@ -11,7 +11,7 @@ Indexed 0 translation units in #s, but the index database is damaged: it is disc
 Session log: ${WS}/.clice/logs/${SESSION}
 '''
 stderr = '''
-error: The index database at .clice/cache/v15/index/default/index.mdb is damaged: a page among the records under 'Y' is damaged
+error: The index database at .clice/cache/v16/index/default/index.mdb is damaged: a page among the records under 'Y' is damaged
 warning: Index database is corrupt; discarding it and rebuilding from scratch
 '''
 exit = 1
@@ -54,7 +54,7 @@ exit = 0
 ["damaged records"."$ clice query symbol-search f1500"]
 stdout = '''
 {
-  "error": "the index database at ${WS}/.clice/cache/v15/index/default is damaged (the log above says where); delete that directory and run `clice index` to rebuild it",
+  "error": "the index database at ${WS}/.clice/cache/v16/index/default is damaged (the log above says where); delete that directory and run `clice index` to rebuild it",
   "stale": []
 }
 '''

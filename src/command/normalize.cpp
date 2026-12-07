@@ -50,13 +50,23 @@ CompilerFamily with_driver_mode(CompilerFamily family,
 /// Whether `option`, read with the options `visibility` names, takes `next`
 /// as its value: `-o out.o`, `-include config.h`, `-x c++`; as well when
 /// the two alone do not parse.
-bool takes_next(llvm::StringRef option, llvm::StringRef next, unsigned visibility) {
+bool takes_next(llvm::StringRef option, llvm::StringRef next, CompilerFamily family) {
     std::array<std::string_view, 2> pair = {option, next};
-    auto options = cli::ParseOptions{.dash_dash_parsing = true, .visibility = visibility};
-    for(auto& parsed: clang_options::table().parse(pair, options)) {
-        return !parsed || parsed->next_index > 1;
+    auto options =
+        cli::ParseOptions{.dash_dash_parsing = true, .visibility = family_visibility(family)};
+    auto parsed = parse_argument(pair, family, options);
+    return !parsed || parsed->next_index > 1;
+}
+
+llvm::StringRef object_output_directory(llvm::StringRef value,
+                                        const fs::cygwin::MountTable* mounts) {
+    auto style =
+        mounts && fs::cygwin::is_posix_path(value) ? path::Style::Posix : path::native_style;
+    if(value.empty() || path::is_separator(value.back(), style) ||
+       path::filename(value, style).empty()) {
+        return value;
     }
-    return false;
+    return path::parent(value, style);
 }
 
 using ParsedArgs = std::vector<std::expected<cli::ParsedArg, cli::Error>>;
@@ -146,7 +156,19 @@ llvm::StringRef anchored(CommandTable& commands,
     if(!names_path(id, value)) {
         return value;
     }
-    return commands.intern(spelled(value, anchor, mounts).str());
+    auto path = spelled(value, anchor, mounts);
+    if(id == clang_options::OPT__SLASH_Ft) {
+        auto root = path::root(path);
+        // A drive-relative path on another drive uses that drive's current directory.
+        if(root.prefix == path::Prefix::Drive && root.directory.empty()) {
+            std::string drive_cwd;
+            if(!fs::absolute(drive_cwd, root.name)) {
+                path = Spelling(llvm::StringRef(path).drop_front(root.name.size()),
+                                Spelling::absolute(drive_cwd));
+            }
+        }
+    }
+    return commands.intern(path.str());
 }
 
 std::size_t wrapper_prefix_len(kotatsu::string_list_ref argv) {
@@ -287,6 +309,7 @@ std::optional<CommandID> Normalizer::normalize(const Spelling& directory,
     std::vector<LocalArg> args;
     args.reserve(staged.size() + 1);
     bool slot_placed = false;
+    llvm::StringRef object_directory, import_directory;
 
     auto place_slot = [&] {
         args.push_back({.opt_id = clang_options::OPT_INPUT, .cls = ArgClass::Input});
@@ -295,6 +318,23 @@ std::optional<CommandID> Normalizer::normalize(const Spelling& directory,
 
     for(auto& parsed: staged) {
         auto id = parsed ? parsed->id : clang_options::OPT_UNKNOWN;
+        if(command.family == CompilerFamily::MSVC && parsed) {
+            llvm::StringRef option = parse_args[parsed->index];
+            if(option.consume_front("/") || option.consume_front("-")) {
+                bool level = option.size() == 2 && option[0] == 'W' &&
+                             option[1] >= '0' && option[1] <= '4';
+                bool specific = option.size() == 6 && option[0] == 'w' &&
+                                option.ends_with("4772") &&
+                                llvm::StringRef("1234deo").contains(option[1]);
+                if(level || specific || option == "WX" || option == "WX-" || option == "Wall" ||
+                   option == "w") {
+                    args.push_back({.opt_id = clang_options::OPT_plugin_arg,
+                                    .cls = ArgClass::UserContent,
+                                    .values = {commands.intern("wizmsvc").data(),
+                                               commands.intern(option).data()}});
+                }
+            }
+        }
 
         /// The entry's own input token becomes the slot, preserving its
         /// position (language selectors before it govern it). Other inputs
@@ -360,6 +400,16 @@ std::optional<CommandID> Normalizer::normalize(const Spelling& directory,
             continue;
         }
 
+        if(command.family == CompilerFamily::MSVC) {
+            if(id == clang_options::OPT__SLASH_Ft) {
+                import_directory = parsed->values.front();
+                continue;
+            }
+            if((id == clang_options::OPT__SLASH_Fo || id == clang_options::OPT_dxc_Fo) &&
+               !parsed->values.front().empty()) {
+                object_directory = object_output_directory(parsed->values.front(), mounts);
+            }
+        }
         auto local = commands.local_arg(parsed, parse_args);
         if(!local) {
             continue;
@@ -377,6 +427,15 @@ std::optional<CommandID> Normalizer::normalize(const Spelling& directory,
         args.push_back(std::move(*local));
     }
 
+    if(command.family == CompilerFamily::MSVC) {
+        auto path = import_directory.empty() ? object_directory : import_directory;
+        auto directory =
+            path.empty() ? commands.intern(anchor)
+                         : anchored(commands, clang_options::OPT__SLASH_Ft, path, anchor, mounts);
+        args.push_back({.opt_id = clang_options::OPT__SLASH_Ft,
+                        .cls = ArgClass::UserContent,
+                        .values = {directory.data()}});
+    }
     if(!slot_placed) {
         place_slot();
     }
@@ -492,11 +551,34 @@ std::optional<SharedKey> Normalizer::shared_key(const Spelling& directory,
                        token.drop_front().starts_with(name);
             });
             if(i <= first || output == cl_outputs.end() ||
-               (i > first + 1 && takes_next(command_line[i - 1], token, visibility))) {
+               (i > first + 1 && takes_next(command_line[i - 1], token, family))) {
                 text += token;
                 continue;
             }
             text += token.take_front(output->size() + 1);
+
+            if(family == CompilerFamily::MSVC && *output == "Fo") {
+                std::array<std::string_view, 2> pair = {token, {}};
+                auto tokens = llvm::ArrayRef(pair).take_front(1);
+                if(i + 1 < command_line.size()) {
+                    pair[1] = command_line[i + 1];
+                    tokens = pair;
+                }
+                auto parsed = parse_argument(tokens, family, {.visibility = visibility});
+                if(parsed && (parsed->id == clang_options::OPT__SLASH_Fo ||
+                              parsed->id == clang_options::OPT_dxc_Fo)) {
+                    value_next = parsed->next_index > 1;
+                    auto value = llvm::StringRef(parsed->values.front());
+                    if(!value.empty()) {
+                        text += '\1';
+                        text += object_output_directory(value, mounts);
+                    }
+                } else {
+                    text += token;
+                }
+                continue;
+            }
+
             // The value apart: `/Fo: <file>`, `/sourceDependencies <file>`,
             // `/clang:-MF /clang:<file>`, which the driver reads together.
             if(i + 1 < command_line.size()) {
@@ -505,7 +587,7 @@ std::optional<SharedKey> Normalizer::shared_key(const Spelling& directory,
                                  ? token.size() == output->size() + 1 &&
                                        (next.starts_with("/") || next.starts_with("-")) &&
                                        next.drop_front().starts_with("clang:")
-                                 : takes_next(token, next, visibility);
+                                 : takes_next(token, next, family);
             }
             continue;
         }

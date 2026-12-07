@@ -32,16 +32,67 @@ CLOutput parse_cl_output(llvm::StringRef out) {
     return output;
 }
 
+static unsigned cl_image_bits(llvm::StringRef driver) {
+    auto image = fs::File::open(driver).and_then(fs::Mapping::map);
+    if(!image) {
+        return 0;
+    }
+    llvm::StringRef bytes = image->bytes();
+    if(bytes.size() < 0x40 || !bytes.starts_with("MZ")) {
+        return 0;
+    }
+    // e_lfanew names the PE signature, followed by the 20-byte COFF header
+    // and the optional header's PE32 or PE32+ magic.
+    auto pe = bytes.substr(llvm::support::endian::read32le(bytes.data() + 0x3c));
+    if(pe.size() < 26 || !pe.starts_with(llvm::StringRef("PE\0\0", 4))) {
+        return 0;
+    }
+    switch(llvm::support::endian::read16le(pe.data() + 24)) {
+        case 0x10b: return 32;
+        case 0x20b: return 64;
+        default: return 0;
+    }
+}
+
 std::vector<std::string> cl_driver_mode(llvm::StringRef driver, CompilerFamily family) {
     std::vector<std::string> mode = {"--driver-mode=cl"};
-    if(family != CompilerFamily::MSVC || env_string("INCLUDE")) {
+    if(family != CompilerFamily::MSVC) {
         return mode;
     }
-    auto host = path::parent(path::parent(driver));
+    auto bits = cl_image_bits(driver);
+    auto target = path::parent(driver);
+    auto host = path::parent(target);
     auto bin = path::parent(host);
     if(llvm::StringRef(path::filename(host)).starts_with_insensitive("host") &&
        llvm::StringRef(path::filename(bin)).equals_insensitive("bin")) {
-        mode.insert(mode.end(), {"/vctoolsdir", std::string(path::parent(bin))});
+        if(!bits) {
+            auto name = llvm::StringRef(path::filename(host));
+            if(name.equals_insensitive("Hostx86") || name.equals_insensitive("Hostarm")) {
+                bits = 32;
+            } else if(name.equals_insensitive("Hostx64") || name.equals_insensitive("Hostarm64")) {
+                bits = 64;
+            }
+        }
+        auto arch = llvm::StringRef(path::filename(target));
+        if(arch.equals_insensitive("x86")) {
+            mode.push_back("--target=i686-pc-windows-msvc");
+        } else if(arch.equals_insensitive("x64")) {
+            mode.push_back("--target=x86_64-pc-windows-msvc");
+        } else if(arch.equals_insensitive("arm64")) {
+            mode.push_back("--target=aarch64-pc-windows-msvc");
+        } else if(arch.equals_insensitive("arm")) {
+            mode.push_back("--target=thumbv7-pc-windows-msvc");
+        }
+        if(!env_string("INCLUDE")) {
+            mode.insert(mode.end(), {"/vctoolsdir", std::string(path::parent(bin))});
+        }
+    }
+    if(bits) {
+        mode.insert(mode.end(),
+                    {"-Xclang",
+                     "-fmodule-feature",
+                     "-Xclang",
+                     bits == 32 ? "ms_cl_host_32" : "ms_cl_host_64"});
     }
     return mode;
 }

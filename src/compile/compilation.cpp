@@ -12,6 +12,7 @@ import :support.process;
 import :syntax.header_context;
 import :syntax.lexer;
 import :syntax.lexical_scan;
+import :syntax.msvc_import;
 import :syntax.position;
 import :syntax.preamble;
 import :syntax.token;
@@ -885,12 +886,19 @@ static void handle_system_header_pragmas(clang::Preprocessor& pp) {
 }
 
 CompilationStatus CompilationUnit::run() {
+    static std::once_flag asm_parser;
+    std::call_once(asm_parser, [] {
+        LLVMInitializeX86TargetInfo();
+        LLVMInitializeX86TargetMC();
+        LLVMInitializeX86AsmParser();
+    });
     auto diagnostic_consumer = diagnostic_recorder();
     auto invocation = create_invocation(diagnostic_consumer.get());
     if(!invocation) {
         return CompilationStatus::SetupFail;
     }
 
+    MsvcImportScope imports(import_inputs, *invocation);
     instance = std::make_unique<clang::CompilerInstance>(std::move(invocation));
     // Kept on a crash: a file registered for removal makes LLVM install its
     // signal handlers over clice's (sys::on_crash). The cache store removes
@@ -922,6 +930,7 @@ CompilationStatus CompilationUnit::run() {
         return CompilationStatus::SetupFail;
     }
 
+    imports.observe(*instance);
     if(params.kind == CompilationKind::Completion) {
         assert(params.completion.consumer && "a completion needs its consumer");
         auto focus = focus_file();

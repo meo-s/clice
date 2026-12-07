@@ -191,9 +191,17 @@ std::optional<LocalArg>
 
 CommandID CommandTable::save(Command command, llvm::ArrayRef<LocalArg> args) {
     llvm::SmallVector<Arg, 32> view;
+    std::optional<std::size_t> import_directory;
     for(auto& arg: args) {
+        if(arg.opt_id == clang_options::OPT__SLASH_Ft) {
+            if(import_directory) {
+                view.erase(view.begin() + *import_directory);
+            }
+            import_directory = view.size();
+        }
         view.push_back(arg.view());
     }
+
     // An output names a file of one unit: kept only to find the
     // precompiled header a command writes, it would set every other
     // command apart.

@@ -31,6 +31,8 @@ struct SearchDir {
 ///              ^            ^
 ///      angled_start_idx   system_start_idx
 struct SearchConfig {
+    bool native_type_imports = false;
+
     /// Ordered list of search directories, partitioned into four segments.
     std::vector<SearchDir> dirs;
 

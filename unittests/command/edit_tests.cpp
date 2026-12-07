@@ -89,6 +89,23 @@ ZEST_CASE(RuleUnknownFlagIdentity) {
     ZEXPECT(hash_with("--clice-unknown-one") != commands.command_hash(base));
 };
 
+ZEST_CASE(RemoveDiscardedMSVCOutputOptions) {
+    FileTable file_table;
+    CommandTable commands;
+    CompilationDatabase database{file_table, commands};
+    database.add_command("/fake", "a.cpp", "cl /ifcOutput one.ifc /ifcSearchDir modules a.cpp"sv);
+
+    auto base = database.candidate_entries(fake("a.cpp")).front().command;
+    auto expected = join_command(commands.render_full(base));
+    for(auto flag: {"/ifcOutput", "/ifcSearchDir"}) {
+        std::vector<CommandEdit> edits = {
+            {CommandEdit::Kind::Remove, {flag}}
+        };
+        auto edited = apply_edits(commands, file_table, base, {.edits = edits});
+        ZEXPECT(join_command(commands.render_full(edited)) == expected);
+    }
+}
+
 ZEST_CASE(RuleDriverModeFamily) {
     /// The family follows the driver mode a rule leaves, the last one
     /// winning as in clang.

@@ -71,6 +71,9 @@ ZEST_CASE(ClassifyOptions) {
     /// directories (newlib-nano's).
     ZEXPECT((classify_option(OPT_pthread, {}) == ArgClass::Semantic));
     ZEXPECT((classify_option(OPT_specs_EQ, {}) == ArgClass::Semantic));
+    ZEXPECT((classify_option(OPT_fmodule_feature, {"ms_cxx_cli"}) == ArgClass::Semantic));
+    ZEXPECT((classify_option(OPT_fmodule_feature, {"ms_cxx_cx"}) == ArgClass::Semantic));
+    ZEXPECT(!classify_option(OPT_fmodule_feature, {"unrelated"}).has_value());
 };
 
 ZEST_CASE(LeftOutOptions) {

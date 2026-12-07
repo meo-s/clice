@@ -10,7 +10,7 @@ error: The command stays a driver command: the compiler nvcc-missing is not on c
 exit = 1
 
 ["nvcc options"."$ clice command convert -- nvcc-missing -ccbin cl --cuda-path=missing-cuda \"-Xcompiler= /EHsc /W4\" -Xcompiler=-MDd,-Fdk.pdb,-FS -c main.cu"]
-stdout = "nvcc-missing --driver-mode=cl --no-default-config -fno-delayed-template-parsing -resource-dir ${RESOURCE} --cuda-path=${WS}/missing-cuda /EHsc /W4 /MDd ${WS}/main.cu"
+stdout = "nvcc-missing --driver-mode=cl --no-default-config -fno-delayed-template-parsing -Wno-error=non-pod-varargs -resource-dir ${RESOURCE} --cuda-path=${WS}/missing-cuda /EHsc /W4 /MDd ${WS}/main.cu -Xclang -fmodule-feature -Xclang ms_native_cl -Xclang -fmodule-feature -Xclang ms_permissive_conversions -Xclang -fmodule-feature -Xclang ms_relaxed_reference_binding -Xclang -fmodule-feature -Xclang ms_permissive_lookup"
 stderr = '''
 warning: Cannot ask the compiler for its default settings: the compiler nvcc-missing is not on clice's PATH; install it, or regenerate compile_commands.json if it was written on another machine; clang's own driver reads its commands
 warning: clang's driver, reading the command of nvcc-missing: cannot find libdevice for sm_52; provide path to different CUDA installation via '--cuda-path', or pass '-nocudalib' to build without linking with libdevice
@@ -21,7 +21,7 @@ error: The command stays a driver command: the compiler nvcc-missing is not on c
 exit = 1
 
 ["nvcc options"."$ clice command convert -- nvcc-missing -ccbin cl --cuda-path=missing-cuda -c kernel.cuh"]
-stdout = "nvcc-missing --driver-mode=cl --no-default-config -fno-delayed-template-parsing -resource-dir ${RESOURCE} --cuda-path=${WS}/missing-cuda -x cuda ${WS}/kernel.cuh"
+stdout = "nvcc-missing --driver-mode=cl --no-default-config -fno-delayed-template-parsing -Wno-error=non-pod-varargs -resource-dir ${RESOURCE} --cuda-path=${WS}/missing-cuda -x cuda ${WS}/kernel.cuh -Xclang -fmodule-feature -Xclang ms_native_cl -Xclang -fmodule-feature -Xclang ms_permissive_conversions -Xclang -fmodule-feature -Xclang ms_relaxed_reference_binding -Xclang -fmodule-feature -Xclang ms_permissive_lookup"
 stderr = '''
 warning: Cannot ask the compiler for its default settings: the compiler nvcc-missing is not on clice's PATH; install it, or regenerate compile_commands.json if it was written on another machine; clang's own driver reads its commands
 warning: clang's driver, reading the command of nvcc-missing: cannot find libdevice for sm_52; provide path to different CUDA installation via '--cuda-path', or pass '-nocudalib' to build without linking with libdevice

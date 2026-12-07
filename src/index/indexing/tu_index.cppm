@@ -66,6 +66,9 @@ public:
 
     std::uint64_t content_hash(std::uint32_t id) const;
 
+    void
+        for_each_type_library(llvm::function_ref<void(llvm::StringRef, std::uint64_t)> visit) const;
+
     /// The places the parse's failed lookups looked that held no file.
     std::uint32_t absent_count() const;
 

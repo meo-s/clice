@@ -63,6 +63,12 @@ constexpr std::uint32_t family_bit(CompilerFamily family) {
     return 1u << static_cast<unsigned>(family);
 }
 
+/// Read the first option in nonempty `args` for `family`. An option of that
+/// compiler which is left out of a command has ID OPT_INVALID.
+std::expected<cli::ParsedArg, cli::Error> parse_argument(kotatsu::string_list_ref args,
+                                                         CompilerFamily family,
+                                                         const cli::ParseOptions& options);
+
 /// The arguments of a command of `family` as clice reads them: as clang's
 /// table parses them under `options`, but an argument clang's table does
 /// not know (an unknown option, a `/` spelling it takes for an input) as an

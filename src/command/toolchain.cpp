@@ -227,20 +227,35 @@ void drop_sycl_integration_files(std::vector<std::string>& tokens) {
     }
 }
 
-/// Where among a job's arguments the values of the command's -Xclang
-/// options start: the driver passes them on verbatim, in one run. The end
-/// of `tokens` when the command has none.
+/// Where the job's arguments forwarded to cc1 by the command start.
+/// Returns the end of `tokens` when the command forwards none.
 std::size_t forwarded_start(llvm::ArrayRef<std::string> tokens, const Command& command) {
     llvm::SmallVector<llvm::StringRef> values;
+    llvm::SmallVector<llvm::StringRef> driver;
     for(auto& arg: command.args) {
         if(arg.opt_id == clang_options::OPT_Xclang) {
             values.push_back(arg.values[0]);
+        } else if(command.family == CompilerFamily::MSVC &&
+                  arg.opt_id == clang_options::OPT__SLASH_clang) {
+            driver.push_back(arg.values[0]);
         }
     }
-    auto run = ranges::find_end(tokens, values, [](llvm::StringRef a, llvm::StringRef b) {
-        return a == b;
-    });
-    return run.begin() - tokens.begin();
+
+    auto keep_before = [&](auto& forwarded) {
+        auto run = ranges::find_end(tokens, forwarded, [](llvm::StringRef a, llvm::StringRef b) {
+            return a == b;
+        });
+        tokens = tokens.take_front(run.begin() - tokens.begin());
+    };
+    if(command.family == CompilerFamily::MSVC) {
+        auto forwarded = msvc_passed_options(driver, values);
+        for(auto index: views::reverse(forwarded.replaced_cc1)) {
+            values.erase(values.begin() + index);
+        }
+        keep_before(forwarded.nested_cc1);
+    }
+    keep_before(values);
+    return tokens.size();
 }
 
 }  // namespace

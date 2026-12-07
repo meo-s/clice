@@ -33,6 +33,9 @@ OWN_OPTION("/ifcMap", JoinedOrSeparate, INVALID, msvc)
 OWN_OPTION("/stdIfcDir", JoinedOrSeparate, INVALID, msvc)
 OWN_OPTION("/scanDependencies", JoinedOrSeparate, INVALID, msvc)
 
+// The directory holding headers written for #import.
+OWN_OPTION("/Ft", JoinedOrSeparate, _SLASH_Ft, msvc)
+
 // Intel's OpenMP, whose _OPENMP clang's -fopenmp defines alike. icx in cl
 // mode ignores the GCC-style spellings.
 OWN_OPTION("-qopenmp", Flag, fopenmp, intel)

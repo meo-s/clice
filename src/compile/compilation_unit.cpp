@@ -771,6 +771,11 @@ auto CompilationUnit::keywords() -> const clang::IdentifierTable& {
 
 std::vector<ReportedInput> CompilationUnit::deps() {
     llvm::StringMap<std::uint64_t> deps;
+    for(auto& input: import_inputs) {
+        if(!input.absent) {
+            deps.try_emplace(input.path, input.hash);
+        }
+    }
 
     // Hash the buffer the compiler read for this fid — the consumed bytes.
     // The same path can appear under several fids (repeated includes); any
@@ -857,7 +862,13 @@ std::vector<ReportedInput> CompilationUnit::deps() {
 }
 
 std::vector<std::string> CompilationUnit::absent() {
-    return absent_places(absent_paths);
+    auto result = absent_places(absent_paths);
+    for(auto& input: import_inputs) {
+        if(input.absent) {
+            result.push_back(input.path);
+        }
+    }
+    return result;
 }
 
 clang::TranslationUnitDecl* CompilationUnit::tu() {

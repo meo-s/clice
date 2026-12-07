@@ -79,9 +79,41 @@ ZEST_CASE(CLWarningsStayWarnings) {
     // clang warns of what cl does not: cl's /WX makes no errors of those.
     // clang-cl's stays.
     auto cl = fake_cl();
-    ZEXPECT(!contains(f.resolve(add("a.cpp", {cl.c_str(), "/WX"})), "-Werror"));
+    auto argv = f.resolve(add("a.cpp", {cl.c_str(), "/WX"}));
+    ZEXPECT(!contains(argv, "-Werror"));
+    ZEXPECT(contains(argv, "-Wno-error=non-pod-varargs"));
     auto clang_cl = fake_cl("clang-cl");
-    ZEXPECT(contains(f.resolve(add("b.cpp", {clang_cl.c_str(), "/WX"})), "-Werror"));
+    argv = f.resolve(add("b.cpp", {clang_cl.c_str(), "/WX"}));
+    ZEXPECT(contains(argv, "-Werror"));
+    ZEXPECT(!contains(argv, "-Wno-error=non-pod-varargs"));
+}
+
+ZEST_CASE(NativeCLModes) {
+    auto cl = fake_cl();
+    auto argv = f.resolve(add("a.cpp", {cl.c_str(), "/std:c++17", "/Foobj/a.obj"}));
+    ZEXPECT(contains(argv, "ms_native_cl"));
+    ZEXPECT(contains(argv, "ms_permissive_conversions"));
+    ZEXPECT(contains(argv, "ms_permissive_lookup"));
+    ZEXPECT(contains(argv, "ms_relaxed_reference_binding"));
+    ZEXPECT(ranges::any_of(argv, [](llvm::StringRef arg) {
+        return arg.starts_with("ms_tlh_dir=") && arg.ends_with("/obj");
+    }));
+    argv = f.resolve(add("b.cpp", {cl.c_str(), "/std:c++20", "/Zc:referenceBinding-"}));
+    ZEXPECT(!contains(argv, "ms_permissive_conversions"));
+    ZEXPECT(!contains(argv, "ms_permissive_lookup"));
+    ZEXPECT(contains(argv, "ms_relaxed_reference_binding"));
+    argv = f.resolve(add("c.cpp", {cl.c_str(), "/permissive-", "/Zc:twoPhase-"}));
+    ZEXPECT(!contains(argv, "ms_relaxed_reference_binding"));
+    ZEXPECT(contains(argv, "ms_permissive_lookup"));
+    argv = f.resolve(add("e.cpp", {cl.c_str(), "/permissive", "/std:c++20"}));
+    ZEXPECT(!contains(argv, "ms_permissive_conversions"));
+    argv = f.resolve(add("f.cpp", {cl.c_str(), "/std:c++20", "/permissive"}));
+    ZEXPECT(contains(argv, "ms_permissive_conversions"));
+    argv = f.resolve(add("g.cpp", {cl.c_str(), "/std:c++20", "/std:c++17"}));
+    ZEXPECT(contains(argv, "ms_relaxed_reference_binding"));
+    auto clang_cl = fake_cl("clang-cl");
+    argv = f.resolve(add("d.cpp", {clang_cl.c_str(), "/c"}));
+    ZEXPECT(!contains(argv, "ms_native_cl"));
 }
 
 ZEST_CASE(CLRuntimeChecks) {
@@ -93,6 +125,141 @@ ZEST_CASE(CLRuntimeChecks) {
     auto clang_cl = fake_cl("clang-cl");
     argv = f.resolve(add("b.cpp", {clang_cl.c_str(), "/RTC1"}));
     ZEXPECT(!adjacent(argv, "-D", "__MSVC_RUNTIME_CHECKS"));
+}
+
+ZEST_CASE(CLTemplateParsingPrecedence) {
+    auto cl = fake_cl();
+    auto strict = f.resolve(add("a.cpp", {cl.c_str(), "/Zc:twoPhase-", "/std:c++20"}));
+    auto delayed = f.resolve(add("b.cpp", {cl.c_str(), "/std:c++20", "/Zc:twoPhase-"}));
+    ZEXPECT(!contains(strict, "-fdelayed-template-parsing"));
+    ZEXPECT(!contains(strict, "ms_permissive_lookup"));
+    ZEXPECT(contains(delayed, "-fdelayed-template-parsing"));
+    ZEXPECT(contains(delayed, "ms_permissive_lookup"));
+
+    auto restored =
+        f.resolve(add("c.cpp", {cl.c_str(), "/Zc:twoPhase-", "/std:c++20", "/std:c++17"}));
+    ZEXPECT(contains(restored, "-fdelayed-template-parsing"));
+    ZEXPECT(contains(restored, "ms_permissive_lookup"));
+
+    auto permissive_then_strict =
+        f.resolve(add("d.cpp", {cl.c_str(), "/permissive", "/std:c++20"}));
+    ZEXPECT(!contains(permissive_then_strict, "-fdelayed-template-parsing"));
+    ZEXPECT(!contains(permissive_then_strict, "ms_permissive_lookup"));
+
+    auto forwarded =
+        f.resolve(add("e.cpp", {cl.c_str(), "/clang:-fdelayed-template-parsing", "/std:c++20"}));
+    ZEXPECT(contains(forwarded, "-fdelayed-template-parsing"));
+    ZEXPECT(contains(forwarded, "ms_permissive_lookup"));
+}
+
+ZEST_CASE(WinRTTemplateParsing) {
+    auto cl = fake_cl();
+    auto argv = f.resolve(add("a.cpp", {cl.c_str(), "/ZW", "/ZW:nostdlib"}));
+    ZEXPECT(adjacent(argv, "-fmodule-feature", "ms_delayed_system_templates"));
+    ZEXPECT(contains(argv, "-fdelayed-template-parsing"));
+
+    argv = f.resolve(add("b.cpp", {cl.c_str(), "/ZW", "/ZW-"}));
+    ZEXPECT(!contains(argv, "ms_delayed_system_templates"));
+
+    argv = f.resolve(add("c.cpp", {cl.c_str(), "/ZW", "/Zc:twoPhase-"}));
+    ZEXPECT(!contains(argv, "ms_delayed_system_templates"));
+    ZEXPECT(contains(argv, "-fdelayed-template-parsing"));
+
+    argv = f.resolve(add("d.cpp", {cl.c_str(), "/ZW", "/Zc:twoPhase"}));
+    ZEXPECT(!contains(argv, "ms_delayed_system_templates"));
+    ZEXPECT(!contains(argv, "-fdelayed-template-parsing"));
+
+    argv = f.resolve(add("e.cpp", {cl.c_str(), "/ZW", "/clang:-fdelayed-template-parsing"}));
+    ZEXPECT(!contains(argv, "ms_delayed_system_templates"));
+    ZEXPECT(contains(argv, "-fdelayed-template-parsing"));
+
+    argv = f.resolve(add("f.cpp", {cl.c_str(), "/ZW", "/clang:-fno-delayed-template-parsing"}));
+    ZEXPECT(!contains(argv, "ms_delayed_system_templates"));
+    ZEXPECT(!contains(argv, "-fdelayed-template-parsing"));
+
+    argv = f.resolve(add("g.cpp",
+                         {cl.c_str(),
+                          "/ZW",
+                          "/clang:-fdelayed-template-parsing",
+                          "-Xclang",
+                          "-fno-delayed-template-parsing"}));
+    ZEXPECT(!contains(argv, "ms_delayed_system_templates"));
+    ZEXPECT(!contains(argv, "-fdelayed-template-parsing"));
+    ZEXPECT(!contains(argv, "ms_permissive_lookup"));
+
+    argv = f.resolve(add("h.cpp",
+                         {cl.c_str(),
+                          "/ZW",
+                          "-Xclang",
+                          "-fno-delayed-template-parsing",
+                          "-Xclang",
+                          "-fdelayed-template-parsing"}));
+    ZEXPECT(!contains(argv, "ms_delayed_system_templates"));
+    ZEXPECT(contains(argv, "-fdelayed-template-parsing"));
+    ZEXPECT(contains(argv, "ms_permissive_lookup"));
+
+    argv = f.resolve(add("i.cpp",
+                         {cl.c_str(),
+                          "/ZW",
+                          "-Xclang",
+                          "-main-file-name",
+                          "-Xclang",
+                          "-fno-delayed-template-parsing"}));
+    ZEXPECT(contains(argv, "ms_delayed_system_templates"));
+}
+
+ZEST_CASE(CLNestingForwardedTemplateFlags) {
+    auto cl = fake_cl();
+    auto nested = f.resolve(
+        add("a.cpp",
+            {cl.c_str(), "/std:c++20", "/clang:-Xclang", "/clang:-fdelayed-template-parsing"}));
+    ZEXPECT(contains(nested, "-fdelayed-template-parsing"));
+    ZEXPECT(contains(nested, "ms_permissive_lookup"));
+
+    auto positive = f.resolve(add("b.cpp",
+                                  {cl.c_str(),
+                                   "/ZW",
+                                   "/clang:-Xclang",
+                                   "/clang:-fdelayed-template-parsing",
+                                   "-Xclang",
+                                   "-fno-delayed-template-parsing"}));
+    ZEXPECT(contains(positive, "-fdelayed-template-parsing"));
+    ZEXPECT(contains(positive, "ms_permissive_lookup"));
+    ZEXPECT(!contains(positive, "ms_delayed_system_templates"));
+
+    auto negative = f.resolve(add("c.cpp",
+                                  {cl.c_str(),
+                                   "/ZW",
+                                   "/clang:-Xclang",
+                                   "/clang:-fno-delayed-template-parsing",
+                                   "-Xclang",
+                                   "-fdelayed-template-parsing"}));
+    ZEXPECT(!contains(negative, "-fdelayed-template-parsing"));
+    ZEXPECT(!contains(negative, "ms_permissive_lookup"));
+    ZEXPECT(!contains(negative, "ms_delayed_system_templates"));
+}
+
+ZEST_CASE(CLForcedIncludeOrder) {
+    auto cl = fake_cl();
+    auto first = tmp.path("first.h");
+    auto second = tmp.path("second.h");
+    auto include_first = "/FI" + first;
+    auto forward_second = "/clang:" + second;
+
+    auto argv = f.resolve(add("a.cpp",
+                              {cl.c_str(),
+                               "-Xclang",
+                               "-fdelayed-template-parsing",
+                               include_first.c_str(),
+                               "/clang:-Xclang",
+                               "/clang:-include",
+                               "/clang:-Xclang",
+                               forward_second.c_str()}));
+    auto first_header = ranges::find(argv, std::string_view(first));
+    auto second_header = ranges::find(argv, std::string_view(second));
+    ZASSERT(first_header != argv.end());
+    ZASSERT(second_header != argv.end());
+    ZEXPECT(first_header < second_header);
 }
 
 ZEST_CASE(CLSwitchMacros) {
@@ -122,6 +289,31 @@ ZEST_CASE(CLToolsetHeaders) {
     auto cl = path::join(toolset, "bin", "Hostx64", "x64", "cl.exe");
     auto argv = f.resolve(unqueried(add("a.cpp", {cl.c_str(), "/c"})));
     ZEXPECT(adjacent(argv, "-internal-isystem", path::join(toolset, "include")));
+}
+
+ZEST_CASE(CLCrossTarget) {
+    auto cl = tmp.path("MSVC/bin/Hostx64/x86/cl.exe");
+    auto argv = f.resolve(unqueried(add("a.cpp", {cl.c_str(), "/c"})));
+    ZEXPECT(contains(argv, "ms_cl_host_64"));
+    auto it = ranges::find(argv, "-triple"sv);
+    ZASSERT(it != argv.end());
+    ZASSERT(std::next(it) != argv.end());
+    ZEXPECT(llvm::Triple(*std::next(it)).getArch() == llvm::Triple::x86);
+}
+
+ZEST_CASE(CLImageHost) {
+    std::string image(0x5a, '\0');
+    image.replace(0, 2, "MZ");
+    image[0x3c] = 0x40;
+    image.replace(0x40, 2, "PE");
+    image[0x58] = 0x0b;
+    image[0x59] = 0x01;
+    tmp.touch("cl.exe", image);
+    ZEXPECT(contains(cl_driver_mode(tmp.path("cl.exe"), CompilerFamily::MSVC), "ms_cl_host_32"));
+
+    image[0x59] = 0x02;
+    tmp.touch("cl.exe", image);
+    ZEXPECT(contains(cl_driver_mode(tmp.path("cl.exe"), CompilerFamily::MSVC), "ms_cl_host_64"));
 }
 
 ZEST_CASE(CLPromptHeaders) {

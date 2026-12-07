@@ -777,6 +777,11 @@ std::vector<std::byte> Builder::build() {
         blob.link_targets.push_back(std::move(link.target));
     }
     blob.absent = unit.absent();
+    for(auto& library: unit.type_libraries()) {
+        if(!library.absent) {
+            blob.type_libraries.push_back({.path = library.path, .hash = library.hash});
+        }
+    }
     llvm::SmallVector<SymbolHash> table;
     for(auto& [hash, symbol]: symbols) {
         // A function's own name stays out but where another file names

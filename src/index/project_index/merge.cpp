@@ -331,6 +331,15 @@ std::expected<IndexReport, MergeError> ProjectIndex::merge(llvm::StringRef tu_in
         }
         manifest.absent.push_back(files.intern_version(fid, 0));
     }
+    view.for_each_type_library([&](llvm::StringRef path, std::uint64_t hash) {
+        auto fid = files.intern(Spelling::absolute(path));
+        files.disk.consumed(fid, hash);
+        manifest.imports.push_back(files.intern_version(fid, hash));
+        if(!moved_on.valid() && files.disk.seen_hash(fid) != hash &&
+           files.disk.check(fid, hash) != vfs::DiskState::CheckResult::Fresh) {
+            moved_on = fid;
+        }
+    });
     if(moved_on.valid()) {
         LOG_INFO("The index of {} read {} as the disk no longer holds it; it is indexed again",
                  tu_path,

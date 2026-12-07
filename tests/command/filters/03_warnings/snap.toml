@@ -47,7 +47,7 @@ error: The command stays a driver command: the compiler missing-g++ is not on cl
 exit = 1
 
 ["errors of other compilers"."$ clice command convert -- cl-missing /W4 /WX main.cpp"]
-stdout = "cl-missing --driver-mode=cl --no-default-config -fno-delayed-template-parsing -resource-dir ${RESOURCE} /W4 ${WS}/main.cpp"
+stdout = "cl-missing --driver-mode=cl --no-default-config -fno-delayed-template-parsing -Wno-error=non-pod-varargs -resource-dir ${RESOURCE} /clang:-plugin-arg-wizmsvc /clang:W4 /W4 /clang:-plugin-arg-wizmsvc /clang:WX ${WS}/main.cpp -Xclang -fmodule-feature -Xclang ms_tlh_dir=${WS} -Xclang -fmodule-feature -Xclang ms_native_cl -Xclang -fmodule-feature -Xclang ms_permissive_conversions -Xclang -fmodule-feature -Xclang ms_relaxed_reference_binding -Xclang -fmodule-feature -Xclang ms_permissive_lookup"
 stderr = '''
 warning: Cannot ask the compiler for its default settings: the compiler cl-missing is not on clice's PATH; install it, or regenerate compile_commands.json if it was written on another machine; clang's own driver reads its commands
 error: The command stays a driver command: the compiler cl-missing is not on clice's PATH; install it, or regenerate compile_commands.json if it was written on another machine

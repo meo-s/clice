@@ -51,11 +51,14 @@ SearchConfig extract_search_config(llvm::ArrayRef<Arg> args, llvm::StringRef dir
     // a driver-level command without -x is read as C++'s.
     bool cxx = true;
     bool objc = false;
+    bool native_cl = false;
     for(auto& arg: args) {
         if(arg.values.empty()) {
             continue;
         }
-        if(arg.opt_id == OPT_isysroot) {
+        if(arg.opt_id == OPT_fmodule_feature && llvm::StringRef(arg.values[0]) == "ms_native_cl") {
+            native_cl = true;
+        } else if(arg.opt_id == OPT_isysroot) {
             isysroot = arg.values[0];
         } else if(arg.opt_id == OPT__sysroot_EQ) {
             sysroot = arg.values[0];
@@ -154,6 +157,7 @@ SearchConfig extract_search_config(llvm::ArrayRef<Arg> args, llvm::StringRef dir
     }
 
     SearchConfig config;
+    config.native_type_imports = native_cl && !objc;
     for(auto position: forced_files(args)) {
         config.forced_includes.emplace_back(args[position].values[0]);
     }

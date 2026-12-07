@@ -550,6 +550,9 @@ struct FileScanner {
         llvm::SmallVector<IncludeEdge> edges;
         edges.reserve(scan->includes.size());
         for(auto& include: scan->includes) {
+            if(include.is_import && search.config.native_type_imports) {
+                continue;
+            }
             // An angled include resolves the same from every includer
             // under one group: resolve it once per scan. Most groups hold
             // one unit, so the memo is one map keyed by group and name.

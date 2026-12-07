@@ -505,6 +505,27 @@ struct Indexed {
     }
 };
 
+ZEST_CASE(ChangedTypeLibraryStales) {
+    TempDir tmp;
+    tmp.touch("main.cpp", "int use();\n");
+    llvm::StringRef binary("MSFT\0before", 11);
+    tmp.touch("api.tlb", binary);
+    auto src = tmp.path("main.cpp");
+    auto lib = tmp.path("api.tlb");
+    age_file(lib);
+    auto indexed = index_file(tmp, src);
+    ZASSERT(!indexed.data.empty());
+    auto blob = tu_index_blob(index::TUIndex::from_bytes(indexed.data));
+    blob.type_libraries.push_back({.path = lib, .hash = llvm::xxh3_64bits(binary)});
+    IndexerFixture f;
+    f.merge(tu_index_bytes(blob));
+    ZEXPECT(!f.needs_reindex(src));
+
+    tmp.touch("api.tlb", llvm::StringRef("MSFT\0after", 10));
+    f.clear_staleness_cache();
+    ZEXPECT(f.needs_reindex(src));
+}
+
 ZEST_CASE(CreatedHeaderStales) {
     // Where a failed include looked is an input of the TU: a header
     // appearing there makes its index stale.

@@ -73,11 +73,40 @@ std::vector<cli::Option> OptionSpellings::build(std::uint32_t end,
     return options;
 }
 
+std::expected<cli::ParsedArg, cli::Error> parse_argument(kotatsu::string_list_ref args,
+                                                         CompilerFamily family,
+                                                         const cli::ParseOptions& options) {
+    using namespace clang_options;
+
+    auto result = *table().parse(args, options).begin();
+    if(!result) {
+        return result;
+    }
+    // clang's stack-size /F and framework -F also match native cl's /Ft.
+    bool can_shadow_ft =
+        family == CompilerFamily::MSVC && (result->id == OPT__SLASH_F || result->id == OPT_F);
+    if(result->id != OPT_UNKNOWN && result->id != OPT_INPUT && !can_shadow_ft) {
+        return result;
+    }
+    auto own = *own_options().parse(args, {.visibility = family_bit(family)}).begin();
+    if(!own) {
+        return can_shadow_ft ? own : result;
+    }
+    if(own->id < OptionSpellings::first_option) {
+        return result;
+    }
+    own->id = clang_ids[own->id - OptionSpellings::first_option];
+    // Spell an alias of a clang option as clang spells it (written_alias).
+    if(own->id != OPT_INVALID && own->id != OPT__SLASH_Ft) {
+        own->spelling = table().option(own->id)->prefixed_name();
+    }
+    return own;
+}
+
 std::vector<std::expected<cli::ParsedArg, cli::Error>>
     parse_arguments(llvm::ArrayRef<std::string> args,
                     CompilerFamily family,
                     const cli::ParseOptions& options) {
-    auto own_parse = cli::ParseOptions{.visibility = family_bit(family)};
     std::vector<std::expected<cli::ParsedArg, cli::Error>> parsed;
     // Each argument parses where the one before it ends, by clang's table
     // or by the compiler's own, which may take a different number of
@@ -100,24 +129,7 @@ std::vector<std::expected<cli::ParsedArg, cli::Error>>
             }
             break;
         }
-        auto result = *clang_options::table().parse(rest, options).begin();
-        if(result &&
-           (result->id == clang_options::OPT_UNKNOWN || result->id == clang_options::OPT_INPUT)) {
-            auto own = *own_options().parse(rest, own_parse).begin();
-            if(own && own->id >= OptionSpellings::first_option) {
-                auto from = i;
-                i += own->next_index;
-                if(auto id = clang_ids[own->id - OptionSpellings::first_option]) {
-                    // Spelled as clang spells it: none of clang's aliases
-                    // is what the command wrote (written_alias).
-                    own->id = id;
-                    own->spelling = clang_options::table().option(id)->prefixed_name();
-                    place(own, from);
-                    parsed.push_back(std::move(own));
-                }
-                continue;
-            }
-        }
+        auto result = parse_argument(rest, family, options);
         if(!result) {
             place(result, i);
             parsed.push_back(std::move(result));
@@ -125,7 +137,9 @@ std::vector<std::expected<cli::ParsedArg, cli::Error>>
         }
         place(result, i);
         i = result->next_index;
-        parsed.push_back(std::move(result));
+        if(result->id != clang_options::OPT_INVALID) {
+            parsed.push_back(std::move(result));
+        }
     }
     return parsed;
 }

@@ -698,6 +698,10 @@ public:
     /// the places its failed lookups looked (see absent), hash 0.
     std::vector<ReportedInput> deps();
 
+    llvm::ArrayRef<ReportedInput> type_libraries() const {
+        return import_inputs;
+    }
+
     /// The places failed include and `__has_include` lookups looked that
     /// hold no file: creating one changes what this compilation would see.
     std::vector<std::string> absent();
@@ -844,6 +848,8 @@ private:
     /// Every place a failed include or `__has_include` lookup looked, see
     /// CompilationUnit::absent.
     llvm::StringSet<> absent_paths;
+
+    std::vector<ReportedInput> import_inputs;
 
     /// Memo of CompilationUnit::origin, by file.
     llvm::DenseMap<clang::FileID, const SynthesizedOrigin*> origins;

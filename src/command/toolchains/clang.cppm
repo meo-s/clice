@@ -93,4 +93,24 @@ bool names_standard(llvm::ArrayRef<Arg> args);
 /// other family stay as they are.
 std::vector<std::string> flags_for_clang(llvm::ArrayRef<std::string> flags, CompilerFamily family);
 
+struct MSVCPassedOptions {
+    std::vector<cli::ParsedArg> driver_args;
+
+    std::optional<bool> delayed;
+
+    /// Indices of the -Xclang switches replaced by the effective template mode.
+    llvm::SmallVector<std::size_t> replaced_cc1;
+
+    /// Indices in the /clang: stream of nested -Xclang switches and their values.
+    llvm::SmallVector<std::size_t> replaced_driver;
+
+    /// The nested -Xclang values forwarded unchanged to cc1.
+    llvm::SmallVector<std::string_view> nested_cc1;
+};
+
+/// Read the /clang: stream and the final cc1 template mode from the direct
+/// and nested -Xclang values. Their storage must outlive the parsed options.
+MSVCPassedOptions msvc_passed_options(kotatsu::string_list_ref driver,
+                                      kotatsu::string_list_ref cc1);
+
 }  // namespace clice

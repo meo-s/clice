@@ -39,6 +39,12 @@ struct InstantiationSectionOf {
 
 using InstantiationSection = InstantiationSectionOf<codec::blob::Owned>;
 
+template <template <typename> typename Seq>
+struct TypeLibraryInputOf {
+    Seq<char> path;
+    std::uint64_t hash;
+};
+
 /// The TU index's serialized layout. Only the indexer materializes it (and
 /// tests planting shapes it never emits); every consumer reads the bytes
 /// through the TUIndex reader.
@@ -107,6 +113,8 @@ struct TUIndexBlobOf {
     /// The places the parse's failed lookups looked that held no file
     /// (CompilationUnit::absent).
     Seq<Seq<char>> absent;
+
+    Seq<TypeLibraryInputOf<Seq>> type_libraries;
 };
 
 using TUIndexBlob = TUIndexBlobOf<codec::blob::Owned>;

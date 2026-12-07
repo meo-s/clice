@@ -27,7 +27,7 @@ CLOutput parse_cl_output(llvm::StringRef out);
 
 /// What clang's own driver is told for a command of cl or clang-cl beyond
 /// its flags: the cl mode, and for a cl.exe in a toolset,
-/// `<toolset>/bin/Host<arch>/<arch>/cl.exe`, that toolset. Without one,
+/// `<toolset>/bin/Host<arch>/<arch>/cl.exe`, its target and toolset. Without a toolset,
 /// clang takes the headers of the newest toolset installed, outside a
 /// developer prompt (an editor started clice); in one, the `INCLUDE` it
 /// sets, which naming a toolset would make clang ignore, lists the build's.

@@ -196,6 +196,9 @@ llvm::SmallVector<std::size_t> forced_files(llvm::ArrayRef<Arg> args) {
 }
 
 bool names_path(unsigned id, llvm::StringRef value) {
+    if(id == OPT__SLASH_Ft) {
+        return !value.empty();
+    }
     if(value.empty() || value.starts_with("=") || value.starts_with("$SYSROOT")) {
         return false;
     }
@@ -334,6 +337,25 @@ const static std::vector<std::optional<ArgClass>>& option_classes() {
 }
 
 std::optional<ArgClass> classify_option(unsigned id, llvm::ArrayRef<const char*> values) {
+    if(id == OPT_plugin_arg && values.size() == 2 && llvm::StringRef(values[0]) == "wizmsvc") {
+        return ArgClass::UserContent;
+    }
+    if(id == OPT__SLASH_Ft) {
+        return ArgClass::UserContent;
+    }
+    if(id == clang_options::OPT_fmodule_feature && values.size() == 1) {
+        llvm::StringRef feature = values.front();
+        if(feature == "ms_cxx_cli" || feature == "ms_cxx_cx" ||
+           feature == "ms_delayed_system_templates" || feature == "ms_native_cl" ||
+           feature == "ms_cl_host_32" || feature == "ms_cl_host_64" ||
+           feature == "ms_permissive_conversions" || feature == "ms_relaxed_reference_binding" ||
+           feature == "ms_permissive_lookup") {
+            return ArgClass::Semantic;
+        }
+        if(feature.starts_with("ms_tlh_dir=")) {
+            return ArgClass::UserContent;
+        }
+    }
     /// -fmodule-file has two shapes: `name=path` names a prebuilt module
     /// (clice builds its own PCMs — irrelevant), a bare path is a header
     /// unit that stays part of the frontend semantics.
@@ -363,6 +385,9 @@ std::optional<ArgClass> classify_option(unsigned id, llvm::ArrayRef<const char*>
 }
 
 std::uint16_t written_alias(const cli::ParsedArg& parsed) {
+    if(parsed.id == OPT__SLASH_Ft) {
+        return 0;
+    }
     auto& options = clang_options::table().option_infos;
     auto written = [&](std::uint32_t id) {
         auto& option = options[id - 1];
@@ -390,6 +415,11 @@ std::uint16_t written_alias(const cli::ParsedArg& parsed) {
 }
 
 void render_arg(const Arg& arg, llvm::function_ref<void(std::string_view)> cb) {
+    if(arg.opt_id == OPT__SLASH_Ft) {
+        cb("-fmodule-feature");
+        cb(std::string("ms_tlh_dir=") + arg.values.front());
+        return;
+    }
     if(arg.opt_id == clang_options::OPT_UNKNOWN) {
         cb(arg.spelling);
         for(const char* value: arg.values) {
@@ -450,6 +480,13 @@ bool keeps_alias(const Arg& arg, CompilerFamily family) {
 void render_driver_arg(const Arg& arg,
                        CompilerFamily family,
                        llvm::function_ref<void(std::string_view)> cb) {
+    if(arg.opt_id == OPT_fmodule_feature || arg.opt_id == OPT__SLASH_Ft) {
+        render_arg(arg, [&](std::string_view fragment) {
+            cb("-Xclang");
+            cb(fragment);
+        });
+        return;
+    }
     if(keeps_alias(arg, family)) {
         render_alias(arg, cb);
         return;

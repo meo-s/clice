@@ -107,6 +107,16 @@ ZEST_CASE(SharedKeys) {
     ZEXPECT(same("clang++ -MD -MF{0}.d -MT{0}.o -c {0}.cpp -o {0}.o"));
     ZEXPECT(same("cl /std:c++20 /Fo{0}.obj /c {0}.cpp"));
     ZEXPECT(same("cl /std:c++20 /Fo: {0}.obj /Fd{0}.pdb /sourceDependencies {0}.json /c {0}.cpp"));
+    ZEXPECT(same("cl /Foobj/{0}.obj /c {0}.cpp"));
+    ZEXPECT((key("a.cpp", "cl /Foone/a.obj /c a.cpp") != key("b.cpp", "cl /Fotwo/b.obj /c b.cpp")));
+    ZEXPECT((command("a.cpp", "cl /Fo: one/a.obj /c a.cpp") !=
+             command("b.cpp", "cl /Fo: two/b.obj /c b.cpp")));
+    if constexpr(path::native_style == path::Style::Windows) {
+        ZEXPECT(same("cl /FoC:{0}.obj /c {0}.cpp"));
+        ZEXPECT(key("a.cpp", "cl /FoC:a.obj /c a.cpp") != key("b.cpp", "cl /FoD:b.obj /c b.cpp"));
+        ZEXPECT(key("a.cpp", "cl /Fo:C:a.obj /c a.cpp") != key("b.cpp", "cl /Fo:D:b.obj /c b.cpp"));
+        ZEXPECT(key("a.cpp", "cl /Fo: C:a.obj /c a.cpp") != key("b.cpp", "cl /Fo: b.obj /c b.cpp"));
+    }
     ZEXPECT(same("clang-cl /std:c++20 /clang:-MD /clang:-MF{0}.d /Fo{0}.obj /c {0}.cpp"));
     ZEXPECT(same("clang-cl /std:c++20 /clang:-MD /clang:-MF /clang:{0}.d /c {0}.cpp"));
     ZEXPECT(
@@ -132,6 +142,54 @@ ZEST_CASE(SharedKeys) {
     ZEXPECT(!key("a.cu", "nvcc -c a.cu").has_value());
     ZEXPECT(!key("a.cpp", "clang++ -include a.cpp a.cpp").has_value());
 };
+
+ZEST_CASE(MSVCImportDirectory) {
+    FileTable file_table;
+    CommandTable commands;
+    Normalizer normalizer{.commands = commands, .files = file_table};
+    auto directory = Spelling::absolute("/ws");
+    auto normalize = [&](std::initializer_list<std::string_view> flags) {
+        return *normalizer.normalize(directory, Fid{}, flags);
+    };
+
+    auto default_directory = normalize({"cl"});
+    ZEXPECT(normalize({"cl", "/Foa.obj"}) == default_directory);
+    ZEXPECT(normalize({"cl", "/Foinside/a.obj"}) == normalize({"cl", "/Foinside/"}));
+
+    auto import_directory = normalize({"cl", "/Ft", "generated files"});
+    ZEXPECT(import_directory != default_directory);
+    ZEXPECT(normalize({"cl", "/Ftgenerated files", "/Foother/a.obj"}) == import_directory);
+    ZEXPECT(normalize({"cl", "/Foother/a.obj", "/Ftfirst", "-Ft", "generated files/"}) ==
+            import_directory);
+    ZEXPECT(normalize({"cl", "/Ftgenerated files", "-working-directory", "build"}) ==
+            normalize({"cl", "/Ft/ws/build/generated files", "-working-directory", "/ws/build"}));
+
+    auto argv = commands.render_full(import_directory, "/ws/a.cpp");
+    ZASSERT(argv.size() == 4u);
+    ZEXPECT(llvm::StringRef(argv[1]) == "-fmodule-feature");
+    ZEXPECT(llvm::StringRef(argv[2]) == "ms_tlh_dir=/ws/generated files");
+    ZEXPECT(llvm::StringRef(argv[3]) == "/ws/a.cpp");
+}
+
+ZEST_CASE(MSVCImportDirectoryIdentity) {
+    TempDir original;
+    TempDir moved;
+    auto hash = [](const TempDir& checkout, std::string_view flags) {
+        FileTable file_table;
+        CommandTable commands;
+        Normalizer normalizer{.commands = commands, .files = file_table};
+        auto directory = Spelling::absolute(checkout.root);
+        auto root = CanonicalPath(directory);
+        commands.set_project_root(root);
+
+        auto command = normalizer.normalize(Spelling(root), Fid{}, llvm::StringRef(flags));
+        return commands.command_hash(*command);
+    };
+    ZEXPECT(hash(original, "cl") == hash(moved, "cl"));
+    ZEXPECT(hash(original, "cl /Foobj/a.obj") == hash(moved, "cl /Foobj/b.obj"));
+    ZEXPECT(hash(original, "cl /Ftgen") == hash(moved, "cl /Ftgen"));
+    ZEXPECT(hash(original, "cl /Ftgen") != hash(moved, "cl /Ftelsewhere"));
+}
 
 ZEST_CASE(UnreadableResponseRecorded) {
     /// A response file nothing can read is recorded, which the compiler

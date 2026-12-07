@@ -8,7 +8,7 @@ exit = 0
 [test."$ clice query symbol-search add"]
 stdout = '''
 {
-  "error": "Index database at ${WS}/.clice/cache/v15/index/default/index.mdb was written by another version of clice; run `clice index` to rebuild it",
+  "error": "Index database at ${WS}/.clice/cache/v16/index/default/index.mdb was written by another version of clice; run `clice index` to rebuild it",
   "stale": []
 }
 '''

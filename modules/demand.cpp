@@ -196,6 +196,7 @@
 #include "llvm/Support/SaveAndRestore.h"
 #include "llvm/Support/ScopedPrinter.h"
 #include "llvm/Support/StringSaver.h"
+#include "llvm/Support/TargetSelect.h"
 #include "llvm/Support/TimeProfiler.h"
 #include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/Support/VirtualOutputBackends.h"
@@ -273,6 +274,9 @@
 
 #include "clang-tidy/ClangTidyForceLinker.h"
 
+using ::LLVMInitializeX86AsmParser;
+using ::LLVMInitializeX86TargetInfo;
+using ::LLVMInitializeX86TargetMC;
 using ::fileno;
 #ifndef _WIN32
 using ::kill;

@@ -44,7 +44,7 @@ namespace clice {
 
 /// On-disk cache layout version (the stores' `v{N}`).
 /// Bump to discard the whole cache after incompatible format changes.
-constexpr inline std::uint32_t cache_format_version = 15;
+constexpr inline std::uint32_t cache_format_version = 16;
 
 /// The editor's context choices of the project, as its index database
 /// carries them beside the index. A save moves bytes only: the server keeps

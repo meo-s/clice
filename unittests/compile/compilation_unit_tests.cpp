@@ -953,6 +953,15 @@ ZEST_CASE(Keywords) {
     ZEXPECT(c_focus.kind(c_focus.lexical().tokens[1]) == clang::tok::identifier);
 }
 
+ZEST_CASE(MSInlineAsm) {
+    triple = "i686-pc-windows-msvc";
+    add_focus("main.cpp", "void f(int value) { __asm { mov eax, value } }");
+    prepare();
+    params.input.arguments.emplace_back("-fasm-blocks");
+    ZASSERT(try_compile());
+    ZEXPECT(collect_errors(*unit).empty());
+}
+
 ZEST_CASE(DerivedOnce) {
     add_focus("main.cpp", "int first;\n");
     ZASSERT(compile());

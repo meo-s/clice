@@ -48,6 +48,9 @@ inline void add_symbol(index::TUIndexBlob& blob,
 inline index::TUIndexBlob tu_index_blob(const index::TUIndex& view) {
     auto blob = tu_index_blob();
     blob.built_at = view.built_at();
+    view.for_each_type_library([&](llvm::StringRef path, std::uint64_t hash) {
+        blob.type_libraries.push_back({.path = path.str(), .hash = hash});
+    });
     for(std::uint32_t i = 0; i < view.path_count(); i += 1) {
         blob.paths.emplace_back(view.path(i));
         blob.content_hashes.push_back(view.content_hash(i));

@@ -1,3 +1,9 @@
+module;
+
+#ifdef WIZ_MSVC_IMPORT
+#include "wiz_msvc_ffi.h"
+#endif
+
 module clice;
 
 import :support.logging;
@@ -6,6 +12,15 @@ import :vfs.disk_state;
 import :vfs.path;
 
 namespace clice::vfs {
+
+static bool changed_registration([[maybe_unused]] llvm::StringRef path) {
+#ifdef WIZ_MSVC_IMPORT
+    return path.ends_with_insensitive(".wiz-msvc-registry") &&
+           !wiz_msvc_import_registry_matches(path.str().c_str());
+#else
+    return false;
+#endif
+}
 
 std::optional<std::uint64_t> DiskState::seen_hash(Fid fid) const {
     auto it = files.find(fid);
@@ -61,6 +76,12 @@ std::optional<DiskObservation> DiskState::current(Fid fid) {
 }
 
 std::optional<DiskObservation> DiskState::observe_for(Fid fid, const fs::Status& status) {
+    // A registration witness names an immutable registry query and answer. Its file
+    // and timestamp remain unchanged when Windows starts returning a different answer.
+    if(changed_registration(path(fid))) {
+        saw_missing(fid);
+        return std::nullopt;
+    }
     auto stamp = Stamp::of(status);
     if(auto hash = cached_hash(fid, stamp)) {
         return DiskObservation{.stamp = stamp, .hash = *hash, .paired = true, .reliable = true};
@@ -333,7 +354,7 @@ DiskState::Look DiskState::turn_look(Fid fid, std::optional<Look> expected) {
     }
     // Trust only confirms: a stale last look must never stand for a change
     // the disk may not hold (a build may have read newer bytes than it).
-    if(auto last = trusted(fid); last && last == expected) {
+    if(auto last = trusted(fid); last && last == expected && !changed_registration(path(fid))) {
         checks.trusted += 1;
         turn_trusted = turn_trusted || policy(files.find(fid)->second).kind == Kind::Workspace;
         if(shadow) {

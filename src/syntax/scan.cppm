@@ -73,6 +73,8 @@ struct ScanResult {
 
         /// Whether this is an #include_next directive.
         bool is_include_next = false;
+
+        bool is_import = false;
     };
 
     /// The includes of the file's own text, from the lexer scan

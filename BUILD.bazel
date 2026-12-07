@@ -63,7 +63,10 @@ cc_library(
     deps = [
         ":version",
         "//modules",
-    ],
+    ] + select({
+        "@platforms//os:windows": ["@wiz_msvc//:import_resolver"],
+        "//conditions:default": [],
+    }),
 )
 
 [cc_library(

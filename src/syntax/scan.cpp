@@ -2,6 +2,7 @@ module clice;
 
 import :command.invocation;
 import :syntax.lexer;
+import :syntax.msvc_import;
 import :syntax.scan;
 import :vfs.file_system;
 import :vfs.path;
@@ -98,6 +99,7 @@ ScanResult scan_quick(llvm::StringRef content) {
                             info.conditional = conditional_depth > 0;
                             info.conditional_depth = static_cast<std::uint16_t>(conditional_depth);
                             info.is_angled = angled;
+                            info.is_import = dir.Kind == dds::pp_import;
                             info.is_include_next = dir.Kind == dds::pp_include_next;
                             result.includes.push_back(std::move(info));
                         }
@@ -385,6 +387,8 @@ void scan_with_preprocessor(
         return;
     }
 
+    MsvcImportScope imports(result.deps, *invocation);
+
     // An engaged content remaps the scanned file to it, even when empty,
     // through an overlay VFS.
     if(content.has_value()) {
@@ -417,6 +421,7 @@ void scan_with_preprocessor(
     if(!action->BeginSourceFile(*instance, instance->getFrontendOpts().Inputs[0])) {
         return;
     }
+    imports.observe(*instance);
     auto& sources = instance->getSourceManager();
     directives.scanned = sources.getFileEntryRefForID(sources.getMainFileID());
 
