@@ -81,6 +81,7 @@ public:
 
     WizMsvcImportLevel level(clang::SourceLocation directive) const {
         auto& sources = pp.getSourceManager();
+        // Clang's offsets: the pragma and the import are compared within the same Clang buffer.
         if(suppressed_at.isValid() && sources.isWrittenInSameFile(suppressed_at, directive) &&
            sources.getSpellingLineNumber(directive) ==
                sources.getSpellingLineNumber(suppressed_at) + 1) {
