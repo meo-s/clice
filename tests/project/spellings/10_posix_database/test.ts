@@ -1,6 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { test } from "@clice/tools/testing";
+import { gitRuntime, test } from "@clice/tools/testing";
 
 const EXCEPT = {
     linux: "a POSIX path is native there",
@@ -9,12 +9,7 @@ const EXCEPT = {
 
 // Git for Windows, which every Windows runner image ships, carries an MSYS2
 // runtime: it spells C:\x as /c/x.
-const GIT_RUNTIME = path.join(
-    process.env["ProgramFiles"] ?? "C:\\Program Files",
-    "Git",
-    "usr",
-    "bin",
-);
+const GIT_RUNTIME = process.platform === "win32" ? gitRuntime() : "";
 
 const PATH = Object.keys(process.env).find((name) => name.toUpperCase() === "PATH") ?? "PATH";
 
@@ -162,7 +157,12 @@ test("a relative directory past an unmapped compiler", { except: EXCEPT }, async
         env: { [PATH]: [GIT_RUNTIME, ...withoutRuntimes()].join(path.delimiter) },
     });
     await t.show("other.cpp", s.errors("other.cpp"));
-    await t.show("guidance", await s.guidance());
+    const guidance = (await s.guidance()).map((message) =>
+        message
+            .replaceAll(GIT_RUNTIME, "${GIT_RUNTIME}")
+            .replaceAll(GIT_RUNTIME.replaceAll("\\", "/"), "${GIT_RUNTIME}"),
+    );
+    await t.show("guidance", guidance);
 });
 
 // `clice command convert` writes the paths the runtime maps, the file's too.
