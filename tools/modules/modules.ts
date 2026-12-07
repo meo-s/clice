@@ -1,22 +1,23 @@
 /// Regenerates modules/ from modules/demand.cpp and the libraries' headers.
 ///
-/// Every configuration CI builds is generated on one x64 Linux machine, which
-/// cross-compiles the others (macOS against Apple's SDK, which MODULE.bazel
-/// accepts the license of), then all of them are merged into modules/:
+/// The configurations CI builds are generated on x64 Linux and then merged
+/// into modules/. The Windows Wiz configurations use the local MSVC SDK and
+/// publish to their own directories under modules/:
 ///
 ///   node tools/modules/modules.ts [--clice <path>] generate [<configuration>...]
 ///   node tools/modules/modules.ts [--clice <path>] merge
 ///
-/// generate without a configuration generates every one. A configuration's
-/// wrapping lands in build/modules/<configuration>; merge reads every one of
-/// them there. Any clice runs it, by default the one the tree builds; after a
-/// library's upgrade, one built before it, as the new headers need not build
-/// the old modules/.
+/// With no configuration, generate builds the CI configurations. A
+/// configuration's wrapping lands in build/modules/<configuration>. Use a
+/// clice built before an upgrade if its new headers do not build the old
+/// module wrappers.
 
 import { spawnSync, type StdioOptions } from "node:child_process";
+import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { REPO_ROOT } from "../repo.ts";
 
@@ -103,6 +104,25 @@ export const CONFIGURATIONS: readonly Configuration[] = [
     },
 ];
 
+const MSVC_CONFIGURATIONS: readonly Configuration[] = [
+    {
+        name: "msvc-x64",
+        buildType: "RelWithDebInfo",
+        triple: "x86_64-pc-windows-msvc",
+        condition: "defined(_M_X64)",
+    },
+    {
+        name: "msvc-arm64",
+        buildType: "RelWithDebInfo",
+        triple: "aarch64-pc-windows-msvc",
+        condition: "defined(_M_ARM64)",
+    },
+];
+
+function isMsvc(triple: string): boolean {
+    return triple.endsWith("-windows-msvc");
+}
+
 /// The Bazel arguments building //modules:demand for a configuration with
 /// its compile command, the build's events written to `events`.
 export function buildArguments(configuration: Configuration, events: string): string[] {
@@ -112,6 +132,12 @@ export function buildArguments(configuration: Configuration, events: string): st
         ...(configuration.triple === HOST_TRIPLE
             ? []
             : [`--platforms=@xclang//platforms:${configuration.triple}`]),
+        ...(isMsvc(configuration.triple)
+            ? [
+                  "--config=WizMSVC",
+                  `--override_module=xclang=${path.resolve(REPO_ROOT, "../xclang/packages/bazel")}`,
+              ]
+            : []),
         "--aspects=@compdb//:compdb.bzl%compdb",
         // demand.cpp compiled for real, as clice indexes a unit that does not
         // compile; the libraries' own sources not at all.
@@ -152,42 +178,88 @@ export interface PartitionModule {
     provides?: string;
 }
 
+function posix(file: string): string {
+    return file
+        .split(path.sep)
+        .join("/")
+        .replace(/^[A-Z](?=:\/)/, (drive) => drive.toLowerCase());
+}
+
 function repositoryGlobs(external: string, name: string): string[] {
     const link = `${external}/${name}`;
-    return [...new Set([`${link}/**`, `${fs.realpathSync(link)}/**`])].sort();
+    return [...new Set([`${link}/**`, `${posix(fs.realpathSync(link))}/**`])].sort();
 }
 
 /// The libraries' partition on this machine: Bazel's output base and the
 /// repository contents cache differ by platform, so the globs come from
 /// where the build put each library. The index reads the compiler's own
 /// headers from clice's resource directory.
-export function partition(outputBase: string, clice: string): { modules: PartitionModule[] } {
-    const external = `${outputBase}/external`;
+export function partition(
+    outputBase: string,
+    clice: string,
+    triple = HOST_TRIPLE,
+): { modules: PartitionModule[] } {
+    const base = posix(outputBase);
+    const external = `${base}/external`;
     const xclang = `${external}/xclang++xclang+xclang_*`;
     const libclang = `${external}/xclang++xclang+libclang_*`;
+    const msvc = isMsvc(triple);
+    const clangHeaders = msvc
+        ? [libclang, posix(process.env["XCLANG_LIBCLANG_MSVC_ROOT"] ?? "")]
+        : [libclang];
+    const resourceDir = `${posix(path.dirname(path.dirname(clice)))}/lib/clang/**`;
+    const resources = msvc
+        ? [resourceDir, `${posix(path.dirname(path.dirname(fs.realpathSync(clice))))}/lib/clang/**`]
+        : [resourceDir];
+    const thirdParty = ["simdjson+", "kotatsu+", "croaring+", "tomlplusplus+", "lmdb+"];
     const libraries = [
-        ...["llvm", "llvm-c", "clang", "clang-c", "clang-tidy"].map(
-            (tree) => `${libclang}/include/${tree}/**`,
+        ...clangHeaders.flatMap((root) =>
+            ["llvm", "llvm-c", "clang", "clang-c", "clang-tidy"].map(
+                (tree) => `${root}/include/${tree}/**`,
+            ),
         ),
-        ...["simdjson+", "kotatsu+", "croaring+", "tomlplusplus+", "lmdb+"].flatMap((name) =>
-            repositoryGlobs(external, name),
-        ),
+        ...thirdParty.flatMap((name) => repositoryGlobs(external, name)),
+        // On Windows Bazel copies virtual headers into its output tree.
+        ...(msvc
+            ? thirdParty.map(
+                  (name) =>
+                      `${base}/execroot/_main/bazel-out/*/bin/external/${name}/_virtual_includes/**`,
+              )
+            : []),
     ];
+    const std = msvc
+        ? [
+              {
+                  name: "std",
+                  files: [
+                      `${external}/xclang++xclang+xclang_windows_sdk_*/**/VC/Tools/MSVC/*/include/**`,
+                      `${posix(process.env["XCLANG_WINDOWS_MSVC"] ?? "")}/include/**`,
+                  ],
+                  external: true,
+              },
+          ]
+        : [
+              { name: "libc", files: [`${xclang}/**/include/c++/v1/*.h`] },
+              {
+                  name: "std",
+                  // <triple>/c++/v1 holds the target's __config_site.
+                  files: [`${xclang}/**/include/c++/v1/**`, `${xclang}/**/include/*/c++/v1/**`],
+                  external: true,
+              },
+          ];
+
     return {
         modules: [
-            { name: "libc", files: [`${xclang}/**/include/c++/v1/*.h`] },
-            {
-                name: "std",
-                // <triple>/c++/v1 holds the target's __config_site.
-                files: [`${xclang}/**/include/c++/v1/**`, `${xclang}/**/include/*/c++/v1/**`],
-                external: true,
-            },
+            ...std,
             {
                 name: "libc",
                 files: [
                     `${xclang}/**`,
+                    ...(msvc
+                        ? [`${posix(process.env["XCLANG_WINDOWS_KITS"] ?? "")}/Include/**`]
+                        : []),
                     `${libclang}/lib/clang/**`,
-                    `${path.dirname(path.dirname(clice))}/lib/clang/**`,
+                    ...resources,
                 ],
                 textual: true,
                 provides: "std.compat",
@@ -216,7 +288,7 @@ function filesUnder(directory: string, tail: string): string[] {
                 visit(file);
                 continue;
             }
-            const relative = path.relative(directory, file);
+            const relative = posix(path.relative(directory, file));
             if (relative === tail || relative.endsWith(`/${tail}`)) {
                 found.push(file);
             }
@@ -226,15 +298,21 @@ function filesUnder(directory: string, tail: string): string[] {
     return found;
 }
 
-/// The directories of libc++'s module sources for a target in the
-/// toolchain's repositories.
+/// The directories of the target's standard library module sources in the
+/// Bazel repositories.
 export function stdModuleSources(outputBase: string, triple: string): string[] {
     const external = path.join(outputBase, "external");
+    if (isMsvc(triple)) {
+        const arch = triple.split("-")[0];
+        const sources = path.join(external, `xclang++xclang+xclang_windows_sdk_${arch}`, "modules");
+        return fs.existsSync(path.join(sources, "std.cppm")) ? [sources] : [];
+    }
+
     return fs
         .readdirSync(external)
         .filter((name) => name.startsWith("xclang++xclang+xclang_"))
         .flatMap((name) => filesUnder(path.join(external, name), "share/libc++/v1/std.cppm"))
-        .filter((file) => file.includes(`/${triple}/`))
+        .filter((file) => posix(file).includes(`/${triple}/`))
         .map((file) => path.dirname(file));
 }
 
@@ -299,8 +377,41 @@ function run(program: string, args: readonly string[], stdio: StdioOptions, cwd?
     return result.stdout;
 }
 
-function bazel(args: readonly string[], stdio: StdioOptions): string {
+function bazel(configuration: Configuration, args: readonly string[], stdio: StdioOptions): string {
+    if (process.platform === "win32") {
+        const root = `${process.env["SystemDrive"] ?? "C:"}/b`;
+        const workspace = createHash("sha256").update(REPO_ROOT).digest("hex").slice(0, 12);
+        return run(
+            "bazelisk",
+            [
+                `--output_user_root=${root}`,
+                `--output_base=${root}/clice-gen-${workspace}-${configuration.name}`,
+                ...args,
+            ],
+            stdio,
+            REPO_ROOT,
+        );
+    }
+
     return run("npx", ["bazel", ...args], stdio, REPO_ROOT);
+}
+
+// Older clice binaries can generate a wrapper for MSVC by reading the
+// Microsoft STL exports in the same form as the libc++ export lists.
+function msvcStdSources(sources: string, work: string): string {
+    const root = path.join(work, "std-sources");
+    const compat = path.join(root, "std.compat");
+    fs.mkdirSync(compat, { recursive: true });
+    fs.copyFileSync(path.join(sources, "std.cppm"), path.join(root, "std.cppm"));
+    fs.copyFileSync(path.join(sources, "std.compat.cppm"), path.join(root, "std.compat.cppm"));
+
+    const source = fs.readFileSync(path.join(sources, "std.compat.cppm"), "utf8");
+    const exports = Array.from(
+        source.matchAll(/^export using [\w:]+::(\w+);/gm),
+        ([, name]) => `using ::${name};`,
+    );
+    fs.writeFileSync(path.join(compat, "exports.inc"), exports.join("\n") + "\n");
+    return root;
 }
 
 function generate(configuration: Configuration, clice: string): void {
@@ -313,9 +424,9 @@ function generate(configuration: Configuration, clice: string): void {
     fs.rmSync(work, { recursive: true, force: true });
     fs.mkdirSync(work, { recursive: true });
     const events = path.join(work, "events.json");
-    bazel(buildArguments(configuration, events), "inherit");
-    const executionRoot = bazel(["info", "execution_root"], "pipe").trim();
-    const outputBase = bazel(["info", "output_base"], "pipe").trim();
+    bazel(configuration, buildArguments(configuration, events), "inherit");
+    const executionRoot = bazel(configuration, ["info", "execution_root"], "pipe").trim();
+    const outputBase = bazel(configuration, ["info", "output_base"], "pipe").trim();
     const fragments = compdbFragments(fs.readFileSync(events, "utf8"));
     const [fragment] = fragments;
     if (fragment === undefined || fragments.length > 1) {
@@ -323,7 +434,10 @@ function generate(configuration: Configuration, clice: string): void {
     }
     fs.writeFileSync(
         path.join(work, "compile_commands.json"),
-        compileCommands(fs.readFileSync(decodeURIComponent(fragment), "utf8"), executionRoot),
+        compileCommands(
+            fs.readFileSync(fileURLToPath(`file://${fragment}`), "utf8"),
+            executionRoot,
+        ),
     );
     fs.writeFileSync(
         path.join(work, "clice.toml"),
@@ -331,12 +445,12 @@ function generate(configuration: Configuration, clice: string): void {
     );
     fs.writeFileSync(
         path.join(work, "partition.json"),
-        JSON.stringify(partition(outputBase, clice), null, 2),
+        JSON.stringify(partition(outputBase, clice, triple), null, 2),
     );
     const sources = stdModuleSources(outputBase, triple);
     const [std] = sources;
     if (std === undefined || sources.length > 1) {
-        fail(`${name}: libc++'s module sources for ${triple}: ${JSON.stringify(sources)}`);
+        fail(`${name}: standard library module sources for ${triple}: ${JSON.stringify(sources)}`);
     }
 
     const report = JSON.parse(
@@ -356,11 +470,11 @@ function generate(configuration: Configuration, clice: string): void {
                 "--workspace",
                 work,
                 "--scope",
-                "/**",
+                isMsvc(triple) ? "**" : "/**",
                 "--partition",
                 path.join(work, "partition.json"),
                 "--std",
-                std,
+                isMsvc(triple) ? msvcStdSources(std, work) : std,
                 "--out",
                 path.join(work, "wrapping"),
                 "--no-mirrors",
@@ -374,7 +488,23 @@ function generate(configuration: Configuration, clice: string): void {
     if (warnings.length > 0) {
         fail(warnings.map((warning) => `${name}: ${warning}`).join("\n"));
     }
-    fs.renameSync(path.join(work, "wrapping"), out);
+    const wrapping = path.join(work, "wrapping");
+    if (isMsvc(triple)) {
+        // Clang needs textual Microsoft STL headers before it imports std.compat.
+        const unit = path.join(wrapping, "third_party.cppm");
+        const text = fs.readFileSync(unit, "utf8");
+        const before = "import std.compat;\n";
+        const declaration = "export module third_party;\n";
+        const fragment = text.replace(before, "");
+        if (fragment === text || !fragment.includes(declaration)) {
+            fail(`${name}: unexpected third_party module layout`);
+        }
+
+        const ordered = fragment.replace(declaration, `${before}\n${declaration}`);
+        fs.writeFileSync(unit, ordered);
+    }
+
+    fs.renameSync(wrapping, out);
 }
 
 function merge(clice: string): void {
@@ -392,6 +522,55 @@ function merge(clice: string): void {
         ["modularize", "merge", file, "--out", path.join(REPO_ROOT, "modules"), "--no-mirrors"],
         ["inherit", "pipe", "inherit"],
     );
+}
+
+/// Publish a single MSVC configuration beside its generated headers.
+export function publishMsvc(wrapping: string, out: string): void {
+    const manifest = ".modularize";
+    const generated = fs.readFileSync(path.join(wrapping, manifest), "utf8");
+    const files = new Set(generated.split(/\r?\n/).filter(Boolean));
+    const fileName = /^[\w-][\w.-]*\.(?:h|cppm)$/;
+    for (const file of files) {
+        if (!fileName.test(file)) {
+            fail(`unexpected MSVC module output: ${file}`);
+        }
+    }
+
+    fs.mkdirSync(out, { recursive: true });
+    const publishedManifest = path.join(out, manifest);
+    const previous = fs.existsSync(publishedManifest)
+        ? fs.readFileSync(publishedManifest, "utf8")
+        : "";
+    const legacy = path.basename(out);
+    const legacyDirectory = path.join(out, legacy);
+    const hasLegacyDirectory = fs
+        .lstatSync(legacyDirectory, { throwIfNoEntry: false })
+        ?.isDirectory();
+    const legacyPrefix = `${legacy}/`;
+
+    for (const file of files) {
+        const content = fs.readFileSync(path.join(wrapping, file));
+        const destination = path.join(out, file);
+        if (!fs.existsSync(destination) || !content.equals(fs.readFileSync(destination))) {
+            fs.writeFileSync(destination, content);
+        }
+    }
+
+    for (const file of previous.split(/\r?\n/)) {
+        const local =
+            hasLegacyDirectory && file.startsWith(legacyPrefix)
+                ? file.slice(legacyPrefix.length)
+                : file;
+        if (fileName.test(local) && !files.has(file)) {
+            fs.rmSync(path.join(out, file), { force: true });
+        }
+    }
+    if (hasLegacyDirectory && fs.readdirSync(legacyDirectory).length === 0) {
+        fs.rmdirSync(legacyDirectory);
+    }
+    if (generated !== previous) {
+        fs.writeFileSync(publishedManifest, generated);
+    }
 }
 
 const USAGE =
@@ -419,26 +598,58 @@ function parseCommandLine() {
 
 function main(): void {
     const { values, positionals } = parseCommandLine();
-    const names = CONFIGURATIONS.map(({ name }) => name).join(", ");
+    const configurations = [...CONFIGURATIONS, ...MSVC_CONFIGURATIONS];
+    const names = configurations.map(({ name }) => name).join(", ");
     if (values.help === true) {
         console.log(`${USAGE}\n\nconfigurations: ${names}`);
         return;
     }
     const clice = path.resolve(
-        values.clice ?? path.join(REPO_ROOT, "build/RelWithDebInfo/bin/bin/clice"),
+        values.clice ??
+            path.join(
+                REPO_ROOT,
+                `build/RelWithDebInfo/bin/bin/clice${process.platform === "win32" ? ".exe" : ""}`,
+            ),
     );
     const [command, ...rest] = positionals;
     if (command === "generate") {
         const chosen = rest.map(
             (name) =>
-                CONFIGURATIONS.find((each) => each.name === name) ??
+                configurations.find((each) => each.name === name) ??
                 usageError(`invalid configuration: ${name} (choose from ${names})`),
         );
-        if (process.platform !== "linux" || os.machine() !== "x86_64") {
-            fail("modules.ts generates on x64 Linux");
-        }
+        // The generation build redirects the workspace's Bazel links.
+        const generator = process.platform === "win32" ? fs.realpathSync(clice) : clice;
         for (const configuration of chosen.length === 0 ? CONFIGURATIONS : chosen) {
-            generate(configuration, clice);
+            const msvc = isMsvc(configuration.triple);
+            if (
+                msvc
+                    ? process.platform !== "win32"
+                    : process.platform !== "linux" || os.machine() !== "x86_64"
+            ) {
+                fail(`${configuration.name} generates on ${msvc ? "Windows" : "x64 Linux"}`);
+            }
+
+            if (msvc) {
+                for (const name of [
+                    "XCLANG_LIBCLANG_MSVC_ROOT",
+                    "XCLANG_WINDOWS_MSVC",
+                    "XCLANG_WINDOWS_KITS",
+                    "XCLANG_WINDOWS_KITS_VERSION",
+                ]) {
+                    if (!process.env[name]) {
+                        fail(`${configuration.name} requires ${name}`);
+                    }
+                }
+            }
+
+            generate(configuration, generator);
+            if (msvc) {
+                publishMsvc(
+                    path.join(OUT, configuration.name),
+                    path.join(REPO_ROOT, "modules", configuration.name),
+                );
+            }
         }
     } else if (command === "merge" && rest.length === 0) {
         merge(clice);

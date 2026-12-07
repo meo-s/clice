@@ -13,6 +13,19 @@ config_setting(
     values = {"compilation_mode": "opt"},
 )
 
+MSVC_CONSTRAINTS = ["@platforms//os:windows", "@xclang//platforms/libc:msvc"]
+
+config_setting(
+    name = "msvc",
+    constraint_values = MSVC_CONSTRAINTS,
+)
+
+config_setting(
+    name = "opt_msvc",
+    constraint_values = MSVC_CONSTRAINTS,
+    values = {"compilation_mode": "opt"},
+)
+
 # The LLVM and clang libraries clice links; each brings what it depends on.
 LLVM_LIBRARIES = [
     "LLVMFrontendOpenMP",
@@ -74,10 +87,9 @@ cc_library(
 
 # The canonical target triples, by the os, cpu and C library of their
 # platforms: the release assets are named after them, and the version
-# carries the one of the build. The C library is named only on Linux, where
-# glibc and musl share the os and cpu: a native build's host platform has
-# the os and cpu alone, and xclang's C library defaults to glibc there, on a
-# Mac or Windows host too.
+# carries the one of the build. Linux distinguishes glibc from musl.
+# Windows distinguishes the explicit MSVC platform from MinGW, which
+# xclang selects for the host platform with the OS and CPU alone.
 TRIPLES = {
     "x86_64-unknown-linux-gnu": ("linux", "x86_64", "glibc"),
     "aarch64-unknown-linux-gnu": ("linux", "aarch64", "glibc"),
@@ -87,6 +99,8 @@ TRIPLES = {
     "aarch64-apple-darwin": ("macos", "aarch64", None),
     "x86_64-w64-mingw32": ("windows", "x86_64", None),
     "aarch64-w64-mingw32": ("windows", "aarch64", None),
+    "x86_64-pc-windows-msvc": ("windows", "x86_64", "msvc"),
+    "aarch64-pc-windows-msvc": ("windows", "aarch64", "msvc"),
 }
 
 [config_setting(

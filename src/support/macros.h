@@ -3,7 +3,13 @@
 /// What every compilation of clice force-includes: the macros, which no
 /// module carries. The libraries' replays first, then clice's own.
 
+#if defined(_MSC_VER) && defined(_M_X64)
+#include "modules/msvc-x64/macros.h"
+#elif defined(_MSC_VER) && defined(_M_ARM64)
+#include "modules/msvc-arm64/macros.h"
+#else
 #include "modules/macros.h"
+#endif
 
 #define LOG_MESSAGE(name, fmt, ...)                                                                \
     do {                                                                                           \

@@ -13,7 +13,9 @@ wiz_embed(
     resources = [":resource_dir"],
     linkopts = LINKOPTS,
     rust_target = select({
+        "//bazel:x86_64-pc-windows-msvc": "x86_64-pc-windows-msvc",
         "//bazel:x86_64-w64-mingw32": "x86_64-pc-windows-gnullvm",
+        "//bazel:aarch64-pc-windows-msvc": "aarch64-pc-windows-msvc",
         "//bazel:aarch64-w64-mingw32": "aarch64-pc-windows-gnullvm",
     }),
 )

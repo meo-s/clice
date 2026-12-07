@@ -283,8 +283,11 @@ struct StepRecording {
 
     void found_free(llvm::ArrayRef<ParameterRef> parameters) {
         for(auto& parameter: parameters) {
-            if(parameter.decl ? found.insert(parameter.decl).second
-                              : !ranges::contains(free, parameter)) {
+            bool is_new = parameter.decl ? found.insert(parameter.decl).second
+                                         : ranges::none_of(free, [&](const ParameterRef& existing) {
+                                               return existing == parameter;
+                                           });
+            if(is_new) {
                 free.push_back(parameter);
             }
         }

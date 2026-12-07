@@ -8,8 +8,9 @@ load(":modules.bzl", "LIBRARIES", "MODULE_COPTS")
 # configuration whose condition holds, and exports what they declare;
 # libc.cppm exports the C library's names the standard library leaves out.
 # macros.h replays the macros their headers define, and every unit of clice
-# includes it ahead of everything else. tools/modules/modules.ts writes all of it
-# from demand.cpp; nothing it writes is edited by hand.
+# includes it ahead of everything else. Each MSVC configuration publishes its
+# module units and headers together in its own directory. tools/modules/modules.ts
+# writes these files from demand.cpp.
 
 # The fragments, the macro headers and the preludes.
 cc_library(
@@ -21,7 +22,11 @@ cc_library(
     name = "libc",
     copts = MODULE_COPTS,
     features = ["cpp_modules"],
-    module_interfaces = ["libc.cppm"],
+    module_interfaces = select({
+        "//bazel:x86_64-pc-windows-msvc": ["msvc-x64/libc.cppm"],
+        "//bazel:aarch64-pc-windows-msvc": ["msvc-arm64/libc.cppm"],
+        "//conditions:default": ["libc.cppm"],
+    }),
     deps = [":headers"],
 )
 
@@ -29,7 +34,11 @@ cc_library(
     name = "third_party",
     copts = MODULE_COPTS,
     features = ["cpp_modules"],
-    module_interfaces = ["third_party.cppm"],
+    module_interfaces = select({
+        "//bazel:x86_64-pc-windows-msvc": ["msvc-x64/third_party.cppm"],
+        "//bazel:aarch64-pc-windows-msvc": ["msvc-arm64/third_party.cppm"],
+        "//conditions:default": ["third_party.cppm"],
+    }),
     deps = [
         ":headers",
         "@xclang//bazel:std",

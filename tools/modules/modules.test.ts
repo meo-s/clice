@@ -11,6 +11,7 @@ import {
     type Configuration,
     mergeFile,
     partition,
+    publishMsvc,
     stdModuleSources,
 } from "./modules.ts";
 
@@ -77,6 +78,44 @@ describe("configurations", () => {
 });
 
 describe("generate", () => {
+    test("publishes MSVC modules and headers at the same level", () => {
+        const root = scratch();
+        const wrapping = path.join(root, "wrapping");
+        const out = path.join(root, "msvc-x64");
+        touch(path.join(wrapping, "third_party.cppm"));
+        touch(path.join(wrapping, "macros.h"));
+        fs.writeFileSync(
+            path.join(wrapping, ".modularize"),
+            ["third_party.cppm", "macros.h", ""].join("\n"),
+        );
+        touch(path.join(out, "msvc-x64", "third_party.fragment.h"));
+        touch(path.join(out, "notes.txt"));
+        fs.writeFileSync(
+            path.join(out, ".modularize"),
+            ["msvc-x64/third_party.fragment.h", "third_party.cppm", ""].join("\n"),
+        );
+
+        publishMsvc(wrapping, out);
+
+        expect(fs.readdirSync(out).sort()).toEqual([
+            ".modularize",
+            "macros.h",
+            "notes.txt",
+            "third_party.cppm",
+        ]);
+        expect(fs.readFileSync(path.join(out, ".modularize"), "utf8")).toBe(
+            fs.readFileSync(path.join(wrapping, ".modularize"), "utf8"),
+        );
+
+        const published = path.join(out, "third_party.cppm");
+        const timestamp = new Date("2020-01-01T00:00:00Z");
+        fs.utimesSync(published, timestamp, timestamp);
+
+        publishMsvc(wrapping, out);
+
+        expect(fs.statSync(published).mtimeMs).toBe(timestamp.getTime());
+    });
+
     test("demand.cpp's fragment is the one compdb fragment the events name, once each", () => {
         const uri = "file:///out/k8%2Bopt/bin/modules/demand.compdb.json";
         const events = [
@@ -98,7 +137,10 @@ describe("generate", () => {
 
     test("a library behind a symbolic link is globbed at both paths", () => {
         const outputBase = scratch();
-        const contents = path.join(outputBase, "contents");
+        const root = outputBase
+            .replaceAll("\\", "/")
+            .replace(/^[A-Z]:/, (drive) => drive.toLowerCase());
+        const contents = `${root}/contents`;
         for (const name of ["simdjson+", "kotatsu+", "croaring+", "tomlplusplus+", "lmdb+"]) {
             fs.mkdirSync(path.join(contents, name), { recursive: true });
         }
@@ -108,7 +150,7 @@ describe("generate", () => {
         }
         fs.mkdirSync(path.join(outputBase, "external", "lmdb+"));
 
-        const external = `${outputBase}/external`;
+        const external = `${root}/external`;
         const xclang = `${external}/xclang++xclang+xclang_*`;
         const libclang = `${external}/xclang++xclang+libclang_*`;
         expect(partition(outputBase, "/opt/clice/bin/clice")).toEqual({
@@ -146,6 +188,13 @@ describe("generate", () => {
                 },
             ],
         });
+
+        const clice = path.join(outputBase, "bin", "clice.exe");
+        touch(clice);
+        const native = partition(outputBase, clice, "x86_64-pc-windows-msvc");
+        expect(native.modules.find((module) => module.name === "third_party")?.files).toContain(
+            `${root}/execroot/_main/bazel-out/*/bin/external/kotatsu+/_virtual_includes/**`,
+        );
     });
 
     test("libc++'s module sources are the target's, found through links and past hidden directories", () => {

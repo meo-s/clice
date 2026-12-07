@@ -396,8 +396,11 @@ bool PseudoInstantiator::names_only_free_parameters(const clang::Type* type) {
         llvm::SmallVector<ParameterRef, 2> named;
         names_parameter(clang::QualType(type, 0),
                         [&](const clang::NamedDecl* param, unsigned depth, unsigned index) {
-                            if(!ranges::contains(named, ParameterRef{param, depth, index})) {
-                                named.push_back({param, depth, index});
+                            ParameterRef parameter{param, depth, index};
+                            if(ranges::none_of(named, [&](const ParameterRef& existing) {
+                                   return existing == parameter;
+                               })) {
+                                named.push_back(parameter);
                             }
                             return false;
                         });

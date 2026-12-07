@@ -16,6 +16,11 @@ bazel_dep(name = "compdb", version = "0.1.0")
 bazel_dep(name = "kotatsu", version = "0.1.0.288")
 # kotatsu's, raised to the first version that builds for musl.
 bazel_dep(name = "cpptrace", version = "1.0.4.clice.3")
+single_version_override(
+    module_name = "cpptrace",
+    patch_strip = 1,
+    patches = ["//bazel:cpptrace-msvc.patch"],
+)
 bazel_dep(name = "croaring", version = "5.5.5.clice.1")
 bazel_dep(name = "lmdb", version = "0.9.36.clice.1")
 # mimalloc 2: on 3 clice was faster still, but held about twice glibc's

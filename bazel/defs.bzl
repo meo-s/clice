@@ -30,6 +30,7 @@ CLICE_COPTS = COPTS + MODULE_COPTS + [
 # pointer identity.
 LINKOPTS = select({
     "//bazel:opt_macos": ["-Wl,--icf=safe"],
+    "//bazel:opt_msvc": [],
     "//bazel:opt": [
         "-Wl,--icf=safe",
         "-Wl,-O2",
@@ -39,6 +40,7 @@ LINKOPTS = select({
     # `clice inspect` compiles on the main thread, whose stack lld sizes at
     # 1 MB on Windows while clang's stack guard assumes 8 MB; LLVM sizes its
     # own tools' the same way.
+    "//bazel:msvc": ["-Wl,/stack:16777216"],
     "@platforms//os:windows": ["-Wl,--stack,16777216"],
     "//conditions:default": [],
 })

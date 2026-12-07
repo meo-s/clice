@@ -7,8 +7,19 @@ Wiz uses this fork to index MSVC projects.
 
 Run `mise run build:clice` from Wiz. The task builds the patched xclang
 toolchain and libclang from `vendor/xclang` and passes the matching pair to
-Bazel. On Windows, CMake uses a system C++ compiler to bootstrap Clang.
-Wiz reuses the local build while its inputs match.
+Bazel. On Windows, CMake builds patched LLVM and Clang with the installed
+Visual Studio C++ toolset and Windows SDK. Bazel builds clice for the same
+MSVC ABI and statically linked CRT. Wiz reuses matching local build artifacts.
+
+## Regenerate the MSVC modules
+
+From `vendor/clice`, use an existing clice binary and the configured xclang
+and MSVC SDK environment. Run the command for the Windows host architecture.
+
+```powershell
+node tools/modules/modules.ts --clice path/to/clice.exe generate msvc-x64
+node tools/modules/modules.ts --clice path/to/clice.exe generate msvc-arm64
+```
 
 ## MSVC source analysis
 

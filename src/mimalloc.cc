@@ -5,12 +5,13 @@
 // time. It takes malloc over (--@mimalloc//:override), so the C library's
 // malloc, glibc's or musl's, serves nothing (release_free_memory).
 //
-// Windows: the UCRT heap returns freed memory to the system between
+// Windows with an imported UCRT: the UCRT heap returns freed memory to the system between
 // requests, so every request faulted its working set back in page by page.
 // Linked into the executable itself so these definitions win over the UCRT
 // imports for all statically linked code (clice, LLVM, libc++). Blocks the
 // UCRT allocated for itself (`strdup`, `_wgetcwd(nullptr)`, ...) still reach
 // free() and realloc(); they go back to the UCRT.
+// With the static MSVC CRT, the C allocation family stays with the CRT.
 //
 // C++ allocation is routed as well: libc++ implements the aligned
 // `operator new` with the UCRT's `_aligned_malloc`, an import no
@@ -31,14 +32,17 @@
 // switching to non-blocking until the editor reads it (logging::PipeOutput).
 // Fix it in the registry's mimalloc: its start-up runs once.
 
-#ifdef _WIN32
+#if defined(_WIN32) && (!defined(_MSC_VER) || defined(_DLL))
+#define CLICE_REDIRECT_UCRT
 #include <cstddef>
 #include <cstring>
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#endif
 
+#ifdef _WIN32
 #include "mimalloc-new-delete.h"
 #endif
 
@@ -46,7 +50,7 @@
 
 namespace {
 
-#ifdef _WIN32
+#ifdef CLICE_REDIRECT_UCRT
 
 template <typename F>
 F ucrt(const char* name) {
@@ -63,6 +67,10 @@ std::size_t ucrt_msize(void* p) {
     static auto fn = ucrt<std::size_t (*)(void*)>("_msize");
     return fn(p);
 }
+
+#endif
+
+#ifdef _WIN32
 
 /// Return freed memory to the system a second after it is freed: what a
 /// request frees and the next one reuses stays, and a collect returns the
@@ -103,7 +111,7 @@ const bool hooked = [] {
 
 }  // namespace
 
-#ifdef _WIN32
+#ifdef CLICE_REDIRECT_UCRT
 
 extern "C" {
 

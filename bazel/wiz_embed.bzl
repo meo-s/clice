@@ -27,9 +27,18 @@ def _wiz_embed_impl(ctx):
         files.extend(item.additional_inputs)
     for flag in ctx.attr.linkopts:
         lines.append("flag " + flag)
+    msvc = ctx.attr.rust_target.endswith("-windows-msvc")
+    builtins = "clang_rt.builtins-%s.lib" % ctx.attr.rust_target.split("-")[0]
+    has_builtins = False
     for file in ctx.files.resources:
-        lines.append("resource " + file.path)
+        if msvc and file.basename == builtins:
+            lines.append("archive " + file.path)
+            has_builtins = True
+        else:
+            lines.append("resource " + file.path)
         files.append(file)
+    if msvc and not has_builtins:
+        fail("The MSVC toolchain is missing " + builtins)
     ctx.actions.write(manifest, "\n".join(lines) + "\n")
     return [DefaultInfo(files = depset([manifest] + files))]
 

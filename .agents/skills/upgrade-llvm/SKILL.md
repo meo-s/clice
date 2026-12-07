@@ -47,7 +47,10 @@ Every file of the toolchain and of libclang is an input of the actions that read
 
 ## Step 4: Regenerate `modules/`
 
-`modules/demand.cpp` records what clice takes from the libraries; `tools/modules/modules.ts` builds it for a configuration, indexes it with clice and wraps the libraries' headers with `clice modularize`, then merges the eight configurations into `modules/`. Push the pinned tree to the Linux box, then:
+`modules/demand.cpp` records what clice takes from the libraries. The generator builds and
+indexes it for each configuration in the Linux batch, then wraps the libraries' headers
+with `clice modularize`. The merge command publishes those configurations in `modules/`.
+Push the pinned tree to the Linux box, then run these commands.
 
 ```bash
 box run $linux 'pixi run node tools/modules/modules.ts --clice ~/clice-bin/bin/clice generate'
@@ -62,6 +65,9 @@ Each configuration takes about half a minute. The macOS ones compile against App
 - What only some configurations export lands under their conditions in `third_party.cppm` and `libc.cppm`; what clice uses on one platform alone is written under that platform's `#ifdef` in `demand.cpp` (`llvm/Support/WindowsError.h` under `_WIN32`).
 
 The diff of `modules/` is part of the upgrade's review: names the libraries dropped or renamed, and macros that changed.
+
+After a change to LLVM or the wrapped headers, also regenerate both Wiz MSVC
+variants using the [Wiz build guide](../../../WIZ.md#regenerate-the-msvc-modules).
 
 ## Step 5: Build and Adapt the API
 

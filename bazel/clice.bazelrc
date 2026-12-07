@@ -38,6 +38,10 @@ common --@mimalloc//:override=true
 # the ASan libclang there, and modules/ a debug configuration.
 common -c opt --copt=-g --symlink_prefix=build/RelWithDebInfo/
 common:RelWithDebInfo -c opt
+common:WizMSVC --@xclang//bazel:stdlib=platform
+common:WizMSVC --define=wiz_msvc=true
+common:WizMSVC --copt=-fms-runtime-lib=static --linkopt=-fms-runtime-lib=static
+common:WizMSVC --per_file_copt=.*/[^/]*xclang_windows_sdk_[^/]+/modules/std.*[.]cppm@-fno-rtti,-fno-exceptions
 common:Debug -c dbg --features=asan --symlink_prefix=build/Debug/
 common:Debug --@mimalloc//:override=false
 # At -O1, as xclang builds the ASan libclang. clang's inline functions are

@@ -189,7 +189,7 @@ std::optional<llvm::SmallVector<std::uintptr_t, 8>> ranking_key(const clang::Fun
         key.append({reinterpret_cast<std::uintptr_t>(method->getParent()->getCanonicalDecl()),
                     method->isStatic(),
                     method->getMethodQualifiers().getAsOpaqueValue(),
-                    method->getRefQualifier()});
+                    static_cast<std::uintptr_t>(method->getRefQualifier())});
     }
     if(specialization) {
         // Partial ordering reads the template's parameters, a pack unexpanded.
