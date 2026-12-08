@@ -716,14 +716,13 @@ void fold_resolutions(DecodedResolutions& resolutions) {
     resolutions.erase(ranges::unique(resolutions, {}, identity).begin(), resolutions.end());
 }
 
-}  // namespace
-
-std::vector<std::byte> write_instantiations(const FileInstantiations& instantiations,
-                                            std::uint64_t content_hash,
-                                            std::uint32_t content_size) {
+std::vector<std::byte> encode_instantiations(auto&& instantiations,
+                                             std::uint64_t content_hash,
+                                             std::uint32_t content_size) {
     Draft draft{.content_hash = content_hash, .content_size = content_size};
     std::vector<ResolutionHash> identities;
-    for(auto records: instantiations.resolutions) {
+    for(auto& resolution: instantiations.resolutions) {
+        auto records = std::forward_like<decltype(instantiations)>(resolution);
         ranges::sort(records, {}, record_key);
         records.erase(ranges::unique(records).begin(), records.end());
         identities.push_back(resolution_hash(content_hash, records));
@@ -743,6 +742,20 @@ std::vector<std::byte> write_instantiations(const FileInstantiations& instantiat
     draft.keys.erase(ranges::unique(draft.keys, {}, &InstantiationShard::Key::key).begin(),
                      draft.keys.end());
     return emit(draft);
+}
+
+}  // namespace
+
+std::vector<std::byte> write_instantiations(const FileInstantiations& instantiations,
+                                            std::uint64_t content_hash,
+                                            std::uint32_t content_size) {
+    return encode_instantiations(instantiations, content_hash, content_size);
+}
+
+std::vector<std::byte> write_instantiations(FileInstantiations&& instantiations,
+                                            std::uint64_t content_hash,
+                                            std::uint32_t content_size) {
+    return encode_instantiations(std::move(instantiations), content_hash, content_size);
 }
 
 std::optional<std::vector<std::byte>>

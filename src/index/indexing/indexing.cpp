@@ -766,7 +766,7 @@ std::vector<std::byte> Builder::build() {
         InstantiationSection section{.path_id = path_id};
         if(!file.walked.empty()) {
             auto& source = unit.file_text(path_fids[path_id]);
-            section.blob = write_instantiations(file.walked,
+            section.blob = write_instantiations(std::move(file.walked),
                                                 source.hash(),
                                                 static_cast<std::uint32_t>(source.text().size()));
         }

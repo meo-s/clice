@@ -134,6 +134,40 @@ ZEST_CASE(Roundtrip) {
     ZEXPECT(!shard.find_key(9));
 }
 
+ZEST_CASE(OwnedAndBorrowedResolutions) {
+    FileInstantiations input;
+    input.resolutions = {
+        {reference(20, 22), reference(10, 11), reference(20, 22)},
+        {reference(30, 33)},
+        {reference(10, 11), reference(20, 22)}
+    };
+    input.keys = {
+        {.key = 4, .pattern = 50, .resolution = 2},
+        {.key = 3, .pattern = 50},
+        {.key = 2, .pattern = 50, .resolution = 1},
+        {.key = 1, .pattern = 50, .resolution = 0}
+    };
+    auto owned = input;
+
+    auto borrowed_bytes = index::write_instantiations(input, generation, size);
+    ZEXPECT(input.resolutions == owned.resolutions);
+    auto owned_bytes = index::write_instantiations(std::move(owned), generation, size);
+    ZEXPECT(owned_bytes == borrowed_bytes);
+
+    auto shard = make(owned_bytes);
+    ZASSERT(shard.loaded());
+    ZEXPECT(shard.resolutions().size() == 2u);
+    auto first = index::resolution_hash(generation, {reference(10, 11), reference(20, 22)});
+    auto second = index::resolution_hash(generation, {reference(30, 33)});
+    for(auto key: {1u, 2u, 3u, 4u}) {
+        ZASSERT(shard.find_key(key));
+    }
+    ZEXPECT(shard.find_key(1)->resolution == first);
+    ZEXPECT(shard.find_key(2)->resolution == second);
+    ZEXPECT(!shard.find_key(3)->resolution);
+    ZEXPECT(shard.find_key(4)->resolution == first);
+}
+
 ZEST_CASE(LookupAcrossBlocks) {
     // Records span several blocks of their delta-encoded begins, one of
     // them long enough to hold offsets far past its begin.
