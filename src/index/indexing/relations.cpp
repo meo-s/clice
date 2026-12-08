@@ -296,14 +296,6 @@ void Builder::add_constructed_type(const Semantics& semantics,
     }
 }
 
-void Builder::add_call_relation(const clang::NamedDecl* decl,
-                                RelationKind kind,
-                                const clang::NamedDecl* target,
-                                clang::SourceRange range) {
-    auto [fid, relation_range] = unit.produced_range(range);
-    relate(fid, decl, {.kind = kind, .range = relation_range}, target);
-}
-
 const clang::NamedDecl* Builder::enclosing_function(const Semantics& semantics,
                                                     std::uint32_t index) {
     llvm::SmallVector<std::uint32_t> path;
@@ -408,11 +400,22 @@ void Builder::project_relations(const Semantics& semantics, std::uint32_t index)
 
     auto call = [&](const clang::NamedDecl* callee, clang::SourceRange range) {
         const clang::NamedDecl* caller = enclosing_function(semantics, index);
-        if(caller && callee) {
-            range = in_caller_file(caller, range);
-            add_call_relation(caller, RelationKind::Callee, callee, range);
-            add_call_relation(callee, RelationKind::Caller, caller, range);
+        if(!caller || !callee) {
+            return;
         }
+
+        auto [fid, anchor] = unit.produced_range(in_caller_file(caller, range));
+        auto* file = file_index(fid);
+        if(!file) {
+            return;
+        }
+
+        auto callee_hash = ensure_symbol(decls::normalize(callee));
+        auto caller_hash = ensure_symbol(decls::normalize(caller));
+        file->relations[caller_hash].push_back(
+            {.kind = RelationKind::Callee, .range = anchor, .target = callee_hash});
+        file->relations[callee_hash].push_back(
+            {.kind = RelationKind::Caller, .range = anchor, .target = caller_hash});
     };
 
     auto& context = unit.context();

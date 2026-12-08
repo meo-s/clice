@@ -147,12 +147,6 @@ private:
                               const NameOccurrence& type,
                               clang::SourceRange name);
 
-    /// A call edge, recorded at the call expression's location.
-    void add_call_relation(const clang::NamedDecl* decl,
-                           RelationKind kind,
-                           const clang::NamedDecl* target,
-                           clang::SourceRange range);
-
     /// Module names are indexed like macro names: an occurrence plus a
     /// Definition/Declaration/Reference relation keyed by the module's
     /// entity, so navigation flows through the ordinary index pipeline.

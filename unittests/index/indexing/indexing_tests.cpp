@@ -604,6 +604,26 @@ ZEST_CASE(CallerAndCallee) {
     ZASSERT(found_caller);
 }
 
+ZEST_CASE(RecursiveCallRelations) {
+    build_index(R"(
+        void countdown(int n) {
+            if(n > 0)
+                §(call)⟦countdown⟧(n - 1);
+        }
+    )");
+
+    auto function = symbol_named("countdown").first;
+    auto found = tu_index.focus_file_index.relations.find(function);
+    ZASSERT(found != tu_index.focus_file_index.relations.end());
+    auto call_site = range("call");
+    for(auto kind: {RelationKind::Caller, RelationKind::Callee}) {
+        ZEXPECT(ranges::count_if(found->second, [&](const index::Relation& relation) {
+                    return relation.kind == kind && relation.target == function &&
+                           relation.range == call_site;
+                }) == 1);
+    }
+}
+
 ZEST_CASE(MethodCallerCallee) {
     build_index(R"(
             void §(callee_def)callee() {}
