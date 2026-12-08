@@ -262,17 +262,24 @@ ZEST_CASE(ProbesAndCachesClang) {
       ;;
   esac
 done
+echo q >> '{}'
 echo '{}' >&2
 echo '#define __cplusplus 202302L'
 )",
                                           count_file,
                                           count_file,
                                           manifest_path,
+                                          count_file,
                                           job));
 
+    // The unqueried command also needs the fake driver's target: on Windows,
+    // clang would otherwise find the installed MSVC library's manifest.
+    const char* target = "--target=x86_64-unknown-linux-gnu";
     auto ref_a =
-        add("a.cpp", {driver.c_str(), "-std=c++23", "-fmodules-driver", "-Werror", "-DFOO=1"});
-    auto ref_b = add("b.cpp", {driver.c_str(), "-std=c++23", "-Wall", "-DBAR=2", "-I/some/dir"});
+        add("a.cpp",
+            {driver.c_str(), target, "-std=c++23", "-fmodules-driver", "-Werror", "-DFOO=1"});
+    auto ref_b =
+        add("b.cpp", {driver.c_str(), target, "-std=c++23", "-Wall", "-DBAR=2", "-I/some/dir"});
 
     const auto& first = f.toolchain.std_modules(ref_a);
     ZASSERT(first.find("std") != nullptr);
@@ -306,8 +313,13 @@ echo '#define __cplusplus 202302L'
     ZEXPECT(!contains(rendered.argv, "FOO=1"));
 
     // Turning query_toolchain off must never spawn the driver.
+    auto before_off = vfs::read_text(count_file);
+    ZASSERT(before_off);
     const auto& off = f.toolchain.std_modules(unqueried(ref_a));
     ZEXPECT(off.empty());
+    auto after_off = vfs::read_text(count_file);
+    ZASSERT(after_off);
+    ZEXPECT(*after_off == *before_off);
 }
 
 ZEST_CASE(ProbesGccManifest) {
