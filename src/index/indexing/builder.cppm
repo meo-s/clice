@@ -99,6 +99,8 @@ private:
                            RelationKind kind,
                            clang::SourceRange name);
 
+    Relation self_relation(const clang::NamedDecl* decl, RelationKind kind, FileRange name);
+
     /// The Instantiation relation of an explicit instantiation, at its name
     /// (a macro's invocation that writes none), with the directive's extent.
     void add_instantiation(const clang::ExplicitInstantiationDecl& directive);

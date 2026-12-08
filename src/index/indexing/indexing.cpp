@@ -323,9 +323,8 @@ clang::SourceRange Builder::add_name(const NameOccurrence& occurrence) {
     // `#define` body — those tokens have no meaning of their own,
     // each expansion assigns one: what a body names is a resolution of
     // its expansion (project_expansions).
-    auto [name, spelled] =
-        unit.seen_name({occurrence.location,
-                        occurrence.name_end.isValid() ? occurrence.name_end : occurrence.location});
+    auto end = occurrence.name_end.isValid() ? occurrence.name_end : occurrence.location;
+    auto [name, spelled] = unit.seen_name({occurrence.location, end});
     auto location = name.getBegin();
     if(!instantiation_entries && occurrence.location.isMacroID()) {
         body_names.push_back({occurrence.decl, occurrence.kind, occurrence.location});
@@ -338,6 +337,20 @@ clang::SourceRange Builder::add_name(const NameOccurrence& occurrence) {
     // but the invocation token itself stays the macro's, not
     // theirs.
     if(spelled && !occurrence.outranked) {
+        if(!occurrence.later_piece && occurrence.location.isFileID() &&
+           occurrence.location == end) {
+            auto written = *unit.written_range(name);
+            if(auto* file = file_index(written.file)) {
+                auto hash = ensure_symbol(decls::normalize(occurrence.decl));
+                file->occurrences.emplace_back(written.range, hash);
+                file->relations[hash].push_back(
+                    self_relation(occurrence.decl, occurrence.kind, written));
+            } else {
+                add_self_relation(occurrence.decl, occurrence.kind, name);
+            }
+            return name;
+        }
+
         add_occurrence(occurrence.decl,
                        occurrence.owns_whole_name() ? name : clang::SourceRange(location));
     }

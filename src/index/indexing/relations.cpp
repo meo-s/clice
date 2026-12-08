@@ -128,8 +128,12 @@ void Builder::add_self_relation(const clang::NamedDecl* decl,
                                 RelationKind kind,
                                 clang::SourceRange name) {
     // A name a macro body spells is the invocation's, as its occurrence is.
-    auto [fid, range] = *unit.written_range(unit.seen_name(name).range);
-    Relation relation{.kind = kind, .range = range, .target = 0};
+    auto written = *unit.written_range(unit.seen_name(name).range);
+    relate(written.file, decl, self_relation(decl, kind, written));
+}
+
+Relation Builder::self_relation(const clang::NamedDecl* decl, RelationKind kind, FileRange name) {
+    Relation relation{.kind = kind, .range = name.range, .target = 0};
 
     // What a property synthesizes, an instance variable or an accessor,
     // spans no declaration of its own: an @synthesize names it at most.
@@ -144,12 +148,12 @@ void Builder::add_self_relation(const clang::NamedDecl* decl,
             // header-defined macro spells its leading tokens. Such a
             // range is meaningless in this file's coordinates; leave
             // the definition range empty instead of storing it.
-            if(fid == def_fid) {
+            if(name.file == def_fid) {
                 relation.set_extent(extent);
             }
         }
     }
-    relate(fid, decl, relation);
+    return relation;
 }
 
 void Builder::add_instantiation(const clang::ExplicitInstantiationDecl& directive) {
