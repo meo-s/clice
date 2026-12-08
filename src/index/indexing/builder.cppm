@@ -365,8 +365,8 @@ private:
     /// its calls.
     const clang::FunctionDecl* instantiated_function = nullptr;
 
-    /// Where the expression being projected begins (in_pattern).
-    clang::SourceLocation expression_begin;
+    /// The statement being projected, for locating instantiated parameter references.
+    const clang::Stmt* projected_stmt = nullptr;
 
     /// Per pattern function, its parameters and locals by location and kind.
     llvm::DenseMap<

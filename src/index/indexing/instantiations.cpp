@@ -48,8 +48,14 @@ const clang::NamedDecl* Builder::in_pattern(const clang::NamedDecl* decl) {
     const auto* definition = pattern->getDefinition();
     if(const auto* param = llvm::dyn_cast<clang::ParmVarDecl>(found->second);
        param && definition && param->getDeclContext() != definition &&
-       param->getFunctionScopeIndex() < definition->getNumParams() && expression_begin.isValid()) {
-        auto at = unit.seen_location(expression_begin);
+       param->getFunctionScopeIndex() < definition->getNumParams() && projected_stmt) {
+        // Finding the beginning of an arbitrary expression can recurse through its operands.
+        auto begin = projected_stmt->getBeginLoc();
+        if(begin.isInvalid()) {
+            return found->second;
+        }
+
+        auto at = unit.seen_location(begin);
         auto range = definition->getSourceRange();
         if(!unit.before(at, unit.seen_location(range.getBegin())) &&
            !unit.before(unit.seen_location(range.getEnd()), at)) {

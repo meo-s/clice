@@ -409,7 +409,7 @@ void Builder::project_node(const Semantics& semantics, std::uint32_t i) {
     // types its placeholders deduce; it declares nothing its template does
     // not, and the types it substitutes are no references.
     const auto* stmt = semantics.node(i).node.get<clang::Stmt>();
-    expression_begin = stmt ? stmt->getBeginLoc() : clang::SourceLocation();
+    projected_stmt = stmt;
     see_from(semantics, i);
     // With no resolver to narrow it, an overload set a library's template
     // names is what its definition's lookup found, which follows what the
