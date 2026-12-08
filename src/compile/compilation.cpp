@@ -650,8 +650,16 @@ private:
     /// a constexpr function's or a lambda's, when its body is.
     void notice(const clang::FunctionDecl* function) {
         auto& instantiating = unit.params.instantiating;
+        auto needs_call = [&] {
+            return instantiating && instantiating->templated && !found_enough();
+        };
+        // With an external AST the lookup can load declarations even after the search is complete.
+        if(!unit.context().getExternalSource() && !needs_call()) {
+            return;
+        }
+
         auto* pattern = function->getTemplateInstantiationPattern();
-        if(!instantiating || !instantiating->templated || found_enough() || !pattern) {
+        if(!needs_call() || !pattern) {
             return;
         }
         auto focus = unit.focus_file().file();
