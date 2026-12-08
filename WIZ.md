@@ -29,7 +29,11 @@ node tools/modules/modules.ts --clice path/to/clice.exe generate msvc-arm64
   `wiz_msvc::preprocess::import` in the worker. It reads the type library with
   Windows Automation and writes its C++ headers under
   `%LOCALAPPDATA%/Wiz/cache/msvc-import`. The index records the binary inputs.
-  The first index can run with an empty object directory.
+  If a classic `.tlb` output is missing and the project provides its MIDL
+  settings, Wiz preprocesses the IDL in a separate Clang invocation and
+  generates the type library in its cache. The index tracks the IDL sources,
+  dependencies, and missing paths that could change the lookup. The first
+  index can run with an empty object directory.
 - In a standalone clice build, look for previously generated headers in the
   `/Ft` directory if specified, otherwise in the `/Fo` object directory.
   [Normalization tests](unittests/command/normalize_tests.cpp)

@@ -155,7 +155,7 @@ bool inputs_hold(FileTable& files, const Inputs& snap, Fid any_text) {
         // Gone at build time: reappearing is the change; still-missing
         // stays unchanged (see intern_inputs).
         if(dep.absent) {
-            return files.disk.present(dep.file);
+            return files.disk.present(dep.file, /*include_directories=*/true);
         }
         // No version names the consumed bytes: rebuild once to converge.
         if(!dep.version.valid()) {

@@ -161,8 +161,13 @@ DiskState::CheckResult DiskState::check(Fid fid, std::uint64_t hash) {
     std::unreachable();
 }
 
-bool DiskState::present(Fid fid) {
-    return turn_look(fid, Look{.found = Look::Found::Missing}).found == Look::Found::Read;
+bool DiskState::present(Fid fid, bool include_directories) {
+    auto look = turn_look(fid, Look{.found = Look::Found::Missing});
+    if(include_directories && look.found == Look::Found::Unreadable) {
+        auto status = turn_statuses.status(path(fid));
+        return status && status->type == fs::FileType::Directory;
+    }
+    return look.found == Look::Found::Read;
 }
 
 void DiskState::add_root(llvm::StringRef dir, Policy rule) {

@@ -115,6 +115,22 @@ ZEST_CASE(MarkAddedDetected) {
     ZASSERT(!inputs_hold(pool, snap));
 }
 
+ZEST_CASE(MissingParentDirectoryAppears) {
+    TempDir tmp;
+    auto directory = tmp.path("missing");
+    FileTable pool;
+    auto snap = intern_inputs(pool,
+                              {
+                                  ReportedInput{.path = directory, .absent = true}
+    },
+                              generous_started_at());
+
+    ZASSERT(inputs_hold(pool, snap));
+    ZASSERT(vfs::create_directories(directory));
+    ZASSERT(!inputs_hold(pool, snap));
+    ZASSERT(!pool.disk.present(snap.front().file));
+}
+
 ZEST_CASE(EveryChangeFound) {
     // One check finds every changed dependency, so they cascade together.
     TempDir tmp;

@@ -177,9 +177,9 @@ public:
     /// nothing to compare against, never fresh.
     CheckResult check(Fid fid, std::uint64_t hash);
 
-    /// Whether a file is there and readable now, for a place a build found
-    /// empty.
-    bool present(Fid fid);
+    /// Whether a file is readable now. Absence checks can also detect a
+    /// directory that now lets a lookup reach candidate files below it.
+    bool present(Fid fid, bool include_directories = false);
 
     /// Files under the directory `dir` (an identity) follow `policy`, the
     /// deepest root deciding; files under none follow workspace_policy.
