@@ -392,12 +392,12 @@ struct MaskWriter {
 /// the data, so equal inputs produce equal bytes.
 template <typename MaskT>
 std::vector<std::byte> emit_blob(const MergedEntries<MaskT>& merged,
+                                 llvm::DenseSet<SymbolHash> symbols,
                                  const llvm::DenseMap<SymbolHash, SymbolInfo>& locals,
                                  std::vector<VariantHash> variants,
                                  const ContentInfo& content) {
     // The locals the entries name; their parents join the symbol table,
     // which their parent column indexes.
-    auto symbols = referenced_symbols(merged);
     llvm::SmallVector<std::pair<SymbolHash, const SymbolInfo*>> kept;
     for(auto& [hash, info]: locals) {
         if(symbols.contains(hash)) {
@@ -712,7 +712,7 @@ std::vector<std::byte> write_merged(const Root* old_root,
         collect_locals(view_of(shard.bytes()), locals);
     }
 
-    return emit_blob(merged, locals, std::move(variants), content);
+    return emit_blob(merged, referenced_symbols(merged), locals, std::move(variants), content);
 }
 
 }  // namespace
@@ -743,9 +743,10 @@ std::vector<std::byte>
     }
     ranges::sort(merged.relations, {}, group_key);
 
+    auto referenced = referenced_symbols(merged);
     llvm::DenseMap<SymbolHash, SymbolInfo> locals;
     if(symbols) {
-        for(auto hash: referenced_symbols(merged)) {
+        for(auto hash: referenced) {
             auto found = symbols(hash);
             if(found && found->scope != SymbolScope::External) {
                 locals.try_emplace(hash, SymbolInfo::from(hash, *found));
@@ -753,7 +754,7 @@ std::vector<std::byte>
         }
     }
 
-    return emit_blob(merged, locals, {}, content_info_of(source));
+    return emit_blob(merged, std::move(referenced), locals, {}, content_info_of(source));
 }
 
 /// merge_shards, keeping of `old`'s entries those `within` accepts when
