@@ -65,7 +65,7 @@ llvm::SmallVector<Fid> ProjectIndex::stale_units() {
         if(!file.valid()) {
             return true;
         }
-        bool appeared = record.absent && files.disk.present(file);
+        bool appeared = record.absent && files.disk.present(file, /*include_directories=*/true);
         llvm::SmallVector<std::uint64_t> changed;
         for(auto hash: record.consumed) {
             if(files.disk.check(file, hash) != vfs::DiskState::CheckResult::Fresh) {

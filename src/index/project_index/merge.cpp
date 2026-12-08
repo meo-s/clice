@@ -321,12 +321,12 @@ std::expected<IndexReport, MergeError> ProjectIndex::merge(llvm::StringRef tu_in
     }
 
     // The places the parse's failed lookups looked: the file table watches
-    // them from here on. One that holds a file by now makes the index stale
+    // them from here on. One that appeared by now makes the index stale
     // on arrival.
     IndexReport report;
     for(std::uint32_t i = 0; i < view.absent_count(); i += 1) {
         auto fid = files.intern(Spelling::absolute(view.absent(i)));
-        if(files.disk.current(fid)) {
+        if(files.disk.present(fid, /*include_directories=*/true)) {
             report.add_reindex(tu_path_id);
         }
         manifest.absent.push_back(files.intern_version(fid, 0));
@@ -545,7 +545,7 @@ bool ProjectIndex::needs_reindex(Fid file) {
         return true;
     }
     return ranges::any_of(manifest.absent, [&](VersionID version) {
-        return files.disk.present(files.version(version).fid);
+        return files.disk.present(files.version(version).fid, /*include_directories=*/true);
     });
 }
 
