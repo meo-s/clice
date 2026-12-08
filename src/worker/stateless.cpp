@@ -610,8 +610,13 @@ struct ServeOptions {
 template <typename Work>
 static auto run_lowered(Work& work) {
     std::optional<std::invoke_result_t<Work&>> result;
-    // As much stack as libuv gives its pool threads; a deep parse needs it.
-    auto thread = sys::Thread::start(8u << 20, [&] {
+#ifdef _WIN32
+    // Clang's frontend needs more than libuv's 8 MiB for deep expression chains on Windows.
+    constexpr auto stack_reserve = 32u << 20;
+#else
+    constexpr auto stack_reserve = 8u << 20;
+#endif
+    auto thread = sys::Thread::start(stack_reserve, [&] {
         // Not idle: under a machine kept busy by the user's own build it
         // starves a TU past the build deadline, which then charges the file
         // for a hang.
