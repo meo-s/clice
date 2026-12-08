@@ -216,6 +216,10 @@ void Builder::add_walked(clang::FileID home,
 }
 
 void Builder::project_instantiations(llvm::ArrayRef<const clang::Decl*> walked) {
+    if(walked.empty()) {
+        return;
+    }
+
     llvm::DenseMap<clang::FileID, FileIndex> entries;
     Semantics::build(
         unit,
