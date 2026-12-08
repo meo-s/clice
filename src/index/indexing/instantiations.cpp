@@ -97,8 +97,9 @@ std::vector<const clang::Decl*> Builder::walked_instantiations() {
             continue;
         }
         // An instantiation runs its template's body, where the template is.
-        auto home = home_of(decl);
-        if(!walks(pattern_of(decl), home)) {
+        const auto* pattern = pattern_of(decl);
+        auto home = unit.seen_at(pattern->getLocation()).file;
+        if(!walks(pattern, home)) {
             continue;
         }
         auto key = unit.get<EntityTable>().entity(llvm::cast<clang::NamedDecl>(decl));
